@@ -195,13 +195,46 @@ export class DocIndex {
   }
 
   /**
-   * Find the pages that answer a question, best first.
+   * The passages of one page: blank-line blocks, or windows of about forty words when the
+   * page has no blank lines. Passages are what a search scores, so a short precise block
+   * beats a long page that mentions a word once.
+   *
+   * @param {DocPage} page The page.
+   * @return {object[]} Passages, each with its page, its text and its word count.
+   */
+  static passagesOf(page) {
+    const blocks = page.text.split(/\n\s*\n/).map((block) => block.trim()).filter((block) => block.length > 0);
+    const passages = [];
+    for (const block of blocks) {
+      const words = block.split(/\s+/);
+      if (words.length <= 90) {
+        passages.push({ page: page.number, text: block, words: words.length });
+        continue;
+      }
+      for (let at = 0; at < words.length; at += 60) {
+        const slice = words.slice(at, at + 80);
+        passages.push({ page: page.number, text: slice.join(" "), words: slice.length });
+        if (at + 80 >= words.length) {
+          break;
+        }
+      }
+    }
+    return passages;
+  }
+
+  /**
+   * Score the document's passages for a query with BM25, then fuse in what a bag of words
+   * cannot see: an exact phrase, and query words that sit next to each other.
+   *
+   * BM25 is the ranking function search engines use for short passages: it rewards a
+   * frequent query word, discounts words that are common in this document (idf), and
+   * normalises by passage length so a long block cannot win on size alone.
    *
    * @param {string} query What to look for. A "quoted phrase" scores higher.
    * @param {object} options The search's limits.
    * @param {number|null} options.page Search only this page.
    * @param {number} options.limit How many results at most.
-   * @return {object[]} Matches, each with page, score, snippet and the words it matched.
+   * @return {object[]} Matches, best first, each with page, score, snippet and matched words.
    */
   search(query, { page = null, limit = 6 } = {}) {
     const asked = String(query || "");
@@ -213,39 +246,88 @@ export class DocIndex {
     if (!words.length && !phrases.length) {
       return [];
     }
-    const matches = [];
+    const passages = [];
     for (const docPage of this.pages) {
       if (page && docPage.number !== page) {
         continue;
       }
-      const haystack = docPage.text.toLowerCase();
-      let score = 0;
-      const hit = [];
-      for (const word of words) {
-        const count = DocIndex.countOf(haystack, word);
-        if (count) {
-          score += Math.min(count, 5);
-          hit.push(word);
+      passages.push(...DocIndex.passagesOf(docPage));
+    }
+    if (!passages.length) {
+      return [];
+    }
+    const lower = passages.map((passage) => passage.text.toLowerCase());
+    const tokens = lower.map((text) => DocIndex.words(text));
+    const average = passages.reduce((total, passage) => total + passage.words, 0) / passages.length || 1;
+    // idf: a word that appears in many passages tells you less than a rare one.
+    const idf = new Map();
+    for (const word of words) {
+      let seen = 0;
+      for (const list of tokens) {
+        if (list.includes(word)) {
+          seen += 1;
         }
       }
+      idf.set(word, Math.log(1 + (passages.length - seen + 0.5) / (seen + 0.5)));
+    }
+    const k1 = 1.2;
+    const b = 0.75;
+    const scored = [];
+    for (const [at, passage] of passages.entries()) {
+      let score = 0;
+      const matched = [];
+      for (const word of words) {
+        const count = tokens[at].filter((token) => token === word).length;
+        if (!count) {
+          continue;
+        }
+        matched.push(word);
+        const saturation = (count * (k1 + 1)) / (count + k1 * (1 - b + (b * passage.words) / average));
+        score += (idf.get(word) || 0.5) * saturation;
+      }
+      // Fusion: an exact phrase, and query words that sit next to each other.
+      const text = lower[at];
       for (const phrase of phrases) {
-        if (haystack.includes(phrase)) {
-          score += 4;
-          hit.push(phrase);
+        if (text.includes(phrase)) {
+          score += 2.5;
+          if (!matched.includes(phrase)) {
+            matched.push(phrase);
+          }
+        }
+      }
+      for (const pair of DocIndex.adjacentPairs(asked)) {
+        if (text.includes(pair)) {
+          score += 1.2;
         }
       }
       if (score <= 0) {
         continue;
       }
-      matches.push({
-        page: docPage.number,
-        score: score,
-        matched: hit,
-        snippet: DocIndex.snippet(docPage.text, hit),
+      scored.push({
+        page: passage.page,
+        score: Math.round(score * 1000) / 1000,
+        matched: matched,
+        snippet: DocIndex.snippet(passage.text, matched.length ? matched : words),
       });
     }
-    matches.sort((left, right) => right.score - left.score || left.page - right.page);
-    return matches.slice(0, Math.max(1, Math.min(limit, 12)));
+    scored.sort((left, right) => right.score - left.score || left.page - right.page);
+    return scored.slice(0, Math.max(1, Math.min(limit, 12)));
+  }
+
+  /**
+   * Two-word joins of the query, so a passage holding "late payment" beats one holding the
+   * words apart.
+   *
+   * @param {string} query The query as typed.
+   * @return {string[]} The pairs, lower case.
+   */
+  static adjacentPairs(query) {
+    const words = DocIndex.words(query);
+    const pairs = [];
+    for (let at = 0; at + 1 < words.length; at += 1) {
+      pairs.push(`${words[at]} ${words[at + 1]}`);
+    }
+    return pairs;
   }
 
   /**

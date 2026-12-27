@@ -68,7 +68,7 @@ a school desk that holds a fee agreement and asks Paper Agent to read it.
 ```
 index.html              the page: drop zone, facts table, pages, the assistant
 styles.css              the page's design, and the runtime's theme variables
-js/doc-core.js          the document engine: pages, search, snippets (no DOM, no network)
+js/doc-core.js          the document engine: pages, BM25 passage search, snippets (no DOM)
 js/ocr.js               OCR for pages with no text layer, in a worker, self-hosted
 js/doc-facts.js         candidate facts: amounts, dates, parties, ids, items, terms
 js/app.js               the page object: state, load, render, and every operation

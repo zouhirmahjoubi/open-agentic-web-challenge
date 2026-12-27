@@ -54,10 +54,39 @@ test("search can be limited to one page", () => {
   assert.deepEqual(matches.map((match) => match.page), [2]);
 });
 
-test("a quoted phrase scores above a single word", () => {
-  const index = DocIndex.fromText("--- page 1 ---\ncancellation fee\n--- page 2 ---\nthe cancellation fee is 20%\ncancellation");
+test("a quoted phrase ranks the page that holds it above one that holds a word of it", () => {
+  const index = DocIndex.fromText("--- page 1 ---\nthe cancellation policy is described below\n--- page 2 ---\nthe cancellation fee is 20%");
   const matches = index.search('"cancellation fee"');
   assert.equal(matches[0].page, 2);
+});
+
+test("a rare word outranks a common one, as idf should", () => {
+  const index = DocIndex.fromText([
+    "--- page 1 ---",
+    "payment payment payment payment payment",
+    "--- page 2 ---",
+    "payment iban MA64 0110 0000",
+  ].join("\n"));
+  const matches = index.search("payment iban");
+  assert.equal(matches[0].page, 2);
+});
+
+test("a short passage that matches beats a long one that mentions the word once", () => {
+  const long = "Total is discussed in this long paragraph that goes on and on about many things without ever getting to the point of the matter at hand here ".repeat(3);
+  const index = DocIndex.fromText(`--- page 1 ---\n${long}\n--- page 2 ---\nTotal ......... 1 728,00 EUR`);
+  const matches = index.search("total");
+  assert.equal(matches[0].page, 2);
+});
+
+test("query words sitting next to each other score above the same words apart", () => {
+  const index = DocIndex.fromText([
+    "--- page 1 ---",
+    "late payment of the invoice",
+    "--- page 2 ---",
+    "payment terms: late",
+  ].join("\n"));
+  const matches = index.search("late payment");
+  assert.equal(matches[0].page, 1);
 });
 
 test("stopwords alone match nothing", () => {
