@@ -209,6 +209,12 @@ The two misses were the large "INVOICE" heading at the top of the rotated page, 
 extra colon after "Total ........". Every amount, date, invoice number and party line came
 out exactly, which is what the extractor needs.
 
+The same page, as a one-page PDF with no text layer (`tests/fixtures/scan-page.pdf`), loaded
+in the page in headless Chrome reads: *"1 page, 502 characters. 1 page read with OCR
+(confidence 94%)"*, the page list shows an `OCR 94%` badge, and the extractor still finds
+the invoice number, both parties, both dates and both line items. So the browser path is
+verified, not only the Node measurement.
+
 This is a synthetic scan, not paper from a physical scanner: no dust, no staple shadows, no
 page curvature. Expect less on a bad phone photo. What OCR will not do, and the page says
 so: handwriting, decorative or very small type, tables with ruled lines, and faint
