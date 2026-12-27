@@ -10,7 +10,7 @@ import { HiddenTextFinder } from "./hidden-text.js";
 import { CitationPills } from "./citation-pills.js";
 import { readUpright } from "./deskew.js";
 import { fingerprint } from "./fingerprint.js";
-import { detectLanguage } from "./language.js";
+import { detectLanguage, LANGUAGES } from "./language.js";
 import { DocFacts } from "./doc-facts.js";
 import { SAMPLES, sampleById } from "./samples.js";
 
@@ -40,6 +40,12 @@ export const PAGE_FACTS = {
     citations: "an array of {document, page, quote}: one entry per fact, the page it is on and the words copied from it",
   },
 };
+
+/**
+ * Below this confidence, the first read is weak enough that another model is worth trying:
+ * a page in a script the English model cannot read scores far below this.
+ */
+const WEAK_READ = 60;
 
 /**
  * The page's state, and the operations the agents and the page's own buttons share.
@@ -302,11 +308,24 @@ export class DocumentPage {
   static async readCanvas(canvas) {
     const first = await readUpright(canvas, (one) => OcrReader.recognize(one));
     const language = detectLanguage(first.text);
+    let best = { ...first, language: language.name, languageCode: language.code };
     if (language.confident && language.code !== "en") {
       const again = await readUpright(canvas, (one) => OcrReader.recognize(one, language.model));
-      return { ...again, language: language.name, languageCode: language.code };
+      best = { ...again, language: language.name, languageCode: language.code };
     }
-    return { ...first, language: language.name, languageCode: language.code };
+    // A page written in a script the English model cannot read comes back as confident
+    // nonsense, and nothing in that nonsense says "Arabic". So when the read is weak, the
+    // other shipped models are tried and the best read wins: a wrong model cannot beat a
+    // right one, and the visitor is told which one read it.
+    if (Number(best.confidence) < WEAK_READ) {
+      for (const other of LANGUAGES.filter((one) => one.code !== best.languageCode)) {
+        const attempt = await readUpright(canvas, (one) => OcrReader.recognize(one, other.model));
+        if (Number(attempt.confidence) > Number(best.confidence) + 5) {
+          best = { ...attempt, language: other.name, languageCode: other.code };
+        }
+      }
+    }
+    return best;
   }
 
   /**

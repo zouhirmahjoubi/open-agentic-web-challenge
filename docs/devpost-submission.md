@@ -146,7 +146,8 @@ The spec's own toolchain, used rather than approximated:
 
 ## What is honest about the limits
 
-- **OCR reads three languages** (English, French, Arabic) and printed text: handwriting,
+- **OCR reads three languages** (English, French, Arabic: the Arabic fixture reads at 79%,
+  which is visibly worse than the 88% French and 94% English reads, and the badge says so) and printed text: handwriting,
   decorative or very small type, ruled tables and faint photocopies fail. Each OCR page shows
   its confidence, and a page whose language is unclear is read as English rather than
   guessed at. The French fixture reads at 88% and extracts the right total; that is a clean
@@ -206,7 +207,9 @@ files are in this agent's downloads folder; nothing has been uploaded to Devpost
    OCR (confidence 94%)") when cropping, or mention the 94% in the caption.
 
 3. **`cloud-browser-20261227-012422.png` — document against document.**
-4. **`docs/screenshots/citation-pills.png` — the pills under an answer, and
+4. **`docs/screenshots/french-read.png` — a French page read with the French model**
+   ("Read as French.", 88%), and `docs/screenshots/comparison.png` — two documents compared.
+5. **`docs/screenshots/citation-pills.png` — the pills under an answer, and
    `docs/screenshots/citation-hover.png` — the quote with the lines around it on hover.**
    These two are the clearest picture of what the product is for: a claim you can check in
    one gesture. They are in the repo so they survive a wiped downloads folder.
