@@ -166,14 +166,22 @@ export class DocFacts {
    * @param {Set<string>} seen The keys already added.
    */
   static readLabeledDates(line, page, fields, seen) {
+    // The longest label wins: "Delivery date" is a delivery date, not an issue date,
+    // even though it contains the word "date".
+    let best = null;
     for (const [name, label] of DATE_LABELS) {
       const pattern = new RegExp(String.raw`${label}[^0-9\n]{0,20}?(${DocFacts.DATE_PATTERN})`, "i");
       const match = line.match(pattern);
       if (!match) {
         continue;
       }
-      DocFacts.add(fields, seen, new Candidate(name, match[1].trim(), page, DocFacts.evidence(line), "high"));
-      return;
+      const length = match[0].length - match[1].length;
+      if (!best || length > best.length) {
+        best = { name: name, value: match[1].trim(), length: length };
+      }
+    }
+    if (best) {
+      DocFacts.add(fields, seen, new Candidate(best.name, best.value, page, DocFacts.evidence(line), "high"));
     }
   }
 
