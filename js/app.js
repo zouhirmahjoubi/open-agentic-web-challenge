@@ -9,6 +9,7 @@ import { OcrReader } from "./ocr.js";
 import { HiddenTextFinder } from "./hidden-text.js";
 import { CitationPills } from "./citation-pills.js";
 import { readUpright } from "./deskew.js";
+import { fingerprint } from "./fingerprint.js";
 import { DocFacts } from "./doc-facts.js";
 import { SAMPLES, sampleById } from "./samples.js";
 
@@ -52,6 +53,7 @@ export class DocumentPage {
     this.version = 0;
     this.ocrPages = [];
     this.citations = [];
+    this.fingerprint = { file: "", pages: [], short: "" };
     this.hiddenText = [];
     this.status = "";
     this.busy = false;
@@ -135,14 +137,24 @@ export class DocumentPage {
         this.render();
         return { ok: false, reason: `${name} has no text this site can read. A scanned PDF stores an image of each page, not its words.` };
       }
+      // The document's own fingerprint: the file's digest and each page's. It is what lets
+      // a citation name the exact bytes it came from, and it costs one pass over the file.
+      let print = { file: "", pages: [], short: "" };
+      try {
+        print = await fingerprint(await file.arrayBuffer(), index.pages.map((one) => one.text));
+      } catch (error) {
+        console.warn("Could not fingerprint the document", error);
+      }
       this.setDocument(index, slot);
       if (slot !== "B") {
+        this.fingerprint = print;
         this.ocrPages = ocrPages;
         this.hiddenText = hiddenText;
       }
       this.status = `Loaded ${name}: ${index.pageCount} page${index.pageCount === 1 ? "" : "s"}, ${index.chars.toLocaleString("en")} characters.`
         + (ocrPages.length ? ` ${ocrPages.length} page${ocrPages.length === 1 ? "" : "s"} read with OCR (confidence ${Math.round(ocrPages.reduce((total, one) => total + one.confidence, 0) / ocrPages.length)}%).` : "")
-        + DocumentPage.straightened(ocrPages);
+        + DocumentPage.straightened(ocrPages)
+        + (print.short ? ` Fingerprint ${print.short}.` : "");
       this.busy = false;
       this.render();
       return { ok: true, document: this.summary() };
@@ -316,6 +328,7 @@ export class DocumentPage {
     this.doc = index;
     this.facts = [];
     this.citations = [];
+    this.fingerprint = { file: "", pages: [], short: "" };
     this.hiddenText = [];
     this.ocrPages = [];
     this.candidates = DocFacts.find(index);
@@ -376,6 +389,7 @@ export class DocumentPage {
       secondDocument: this.summary("B"),
       confirmedFacts: this.facts.map((fact) => ({ ...fact })),
       citations: this.citations.map((one) => ({ ...one })),
+      fingerprint: this.fingerprint ? this.fingerprint.short : "",
       hiddenText: {
         count: this.hiddenText.length,
         pages: [...new Set(this.hiddenText.map((one) => one.page))],

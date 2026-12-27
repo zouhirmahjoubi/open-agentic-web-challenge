@@ -248,6 +248,12 @@ in the page in headless Chrome reads: *"1 page, 502 characters. 1 page read with
 the invoice number, both parties, both dates and both line items. So the browser path is
 verified, not only the Node measurement.
 
+Every dropped file gets a fingerprint: the SHA-256 of the file and of each page's text,
+shown as the first twelve characters in the status line and handed to the agents with the
+rest of the page state. It is what lets a citation name the exact bytes it came from, and
+two sites compare documents without sending them to each other. It is computed in the
+browser, and nothing is uploaded to compute it.
+
 A page that has been photographed at an angle is straightened before it is read. The tilt is
 measured from the boxes of the words the first read found, and the page is turned by that
 angle and read again. On a copy of the same page turned by six degrees
