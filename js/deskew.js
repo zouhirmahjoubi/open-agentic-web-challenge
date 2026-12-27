@@ -12,8 +12,13 @@
 /** Below this many words, there is not enough to measure a tilt from. */
 export const MIN_WORDS = 8;
 
-/** Below this angle in degrees, a page is straight enough and turning it only blurs it. */
-export const MIN_ANGLE = 0.5;
+/**
+ * Below this angle in degrees, a page is straight enough and turning it only blurs it. It
+ * is deliberately above the noise a straight page shows: a level scan's word boxes drift by
+ * about a degree, and claiming to have straightened a page that was already straight is a
+ * false statement about what the site did.
+ */
+export const MIN_ANGLE = 1.5;
 
 /** Beyond this angle in degrees, it is not a skew but a page drawn some other way. */
 export const MAX_ANGLE = 12;
