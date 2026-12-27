@@ -64,9 +64,17 @@ export class OcrReader {
   static async recognize(source) {
     const worker = await OcrReader.ready();
     const { data } = await worker.recognize(source);
+    // Where each word sits, so the page's tilt can be measured from the same read that
+    // produced the text rather than guessed at from the image. The engine's own baseline
+    // for a word is a level segment, so it carries no tilt: the boxes do.
+    const words = (data.words || [])
+      .map((word) => word && word.bbox)
+      .filter((bbox) => bbox && Number.isFinite(Number(bbox.x1)))
+      .map((bbox) => ({ x0: bbox.x0, y0: bbox.y0, x1: bbox.x1, y1: bbox.y1 }));
     return {
       text: String(data.text || "").trim(),
       confidence: Number(data.confidence) || 0,
+      words: words,
     };
   }
 

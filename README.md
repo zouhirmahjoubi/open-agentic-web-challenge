@@ -73,6 +73,7 @@ index.html              the page: drop zone, facts table, pages, the assistant
 styles.css              the page's design, and the runtime's theme variables
 js/doc-core.js          the document engine: pages, BM25 passage search, snippets (no DOM)
 js/ocr.js               OCR for pages with no text layer, in a worker, self-hosted
+js/deskew.js            the page's tilt, measured from the reader's own word boxes
 js/doc-facts.js         candidate facts: amounts, dates, parties, ids, items, terms
 js/app.js               the page object: state, load, render, and every operation
 js/samples.js           three sample documents, so the site works on first load
@@ -246,6 +247,17 @@ in the page in headless Chrome reads: *"1 page, 502 characters. 1 page read with
 (confidence 94%)"*, the page list shows an `OCR 94%` badge, and the extractor still finds
 the invoice number, both parties, both dates and both line items. So the browser path is
 verified, not only the Node measurement.
+
+A page that has been photographed at an angle is straightened before it is read. The tilt is
+measured from the boxes of the words the first read found, and the page is turned by that
+angle and read again. On a copy of the same page turned by six degrees
+(`tests/fixtures/skewed-page.pdf`, made by `scripts/make-skewed-fixture.py`), the page
+reports *"1 page was straightened before reading (up to 6°)"*, and the read goes from
+242 characters at 75% confidence to 283 characters at 93%. The first version of this
+measured the tilt from the image instead, and on that same fixture it found zero degrees:
+real ink is sparse and grey, and the page's border lines up at zero and outvotes the text.
+That is why the fixture is in the repo — a skew check has to be judged on a turned page, not
+on lines drawn by hand.
 
 This is a synthetic scan, not paper from a physical scanner: no dust, no staple shadows, no
 page curvature. Expect less on a bad phone photo. What OCR will not do, and the page says

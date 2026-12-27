@@ -8,6 +8,7 @@ import { DocIndex, MAX_CHARS, MAX_PAGES } from "./doc-core.js";
 import { OcrReader } from "./ocr.js";
 import { HiddenTextFinder } from "./hidden-text.js";
 import { CitationPills } from "./citation-pills.js";
+import { readUpright } from "./deskew.js";
 import { DocFacts } from "./doc-facts.js";
 import { SAMPLES, sampleById } from "./samples.js";
 
@@ -107,7 +108,7 @@ export class DocumentPage {
         hiddenText = read.hidden;
         for (const [at, page] of pages.entries()) {
           if (page.ocr) {
-            ocrPages.push({ page: at + 1, confidence: page.confidence });
+            ocrPages.push({ page: at + 1, confidence: page.confidence, skew: page.skew || 0 });
           }
         }
         index = DocIndex.fromPages(pages.map((page) => page.text), { name, kind: "pdf", source: "file" });
@@ -122,7 +123,7 @@ export class DocumentPage {
           this.render();
           return { ok: false, reason: `${name}: OCR found no text in this image.` };
         }
-        ocrPages.push({ page: 1, confidence: read.confidence });
+        ocrPages.push({ page: 1, confidence: read.confidence, skew: read.skew || 0 });
         index = DocIndex.fromText(read.text, { name, kind: "image", source: "file" });
       } else {
         this.busy = false;
@@ -140,7 +141,8 @@ export class DocumentPage {
         this.hiddenText = hiddenText;
       }
       this.status = `Loaded ${name}: ${index.pageCount} page${index.pageCount === 1 ? "" : "s"}, ${index.chars.toLocaleString("en")} characters.`
-        + (ocrPages.length ? ` ${ocrPages.length} page${ocrPages.length === 1 ? "" : "s"} read with OCR (confidence ${Math.round(ocrPages.reduce((total, one) => total + one.confidence, 0) / ocrPages.length)}%).` : "");
+        + (ocrPages.length ? ` ${ocrPages.length} page${ocrPages.length === 1 ? "" : "s"} read with OCR (confidence ${Math.round(ocrPages.reduce((total, one) => total + one.confidence, 0) / ocrPages.length)}%).` : "")
+        + DocumentPage.straightened(ocrPages);
       this.busy = false;
       this.render();
       return { ok: true, document: this.summary() };
@@ -190,7 +192,7 @@ export class DocumentPage {
         onProgress({ page: number, pages: count, step: "ocr" });
         const read = await DocumentPage.ocrPage(page);
         if (read.text) {
-          pages.push({ text: read.text, ocr: true, confidence: read.confidence });
+          pages.push({ text: read.text, ocr: true, confidence: read.confidence, skew: read.skew || 0 });
           page.cleanup();
           continue;
         }
@@ -266,7 +268,7 @@ export class DocumentPage {
     canvas.height = Math.min(Math.round(viewport.height), 5600);
     const context = canvas.getContext("2d");
     await page.render({ canvasContext: context, viewport: viewport }).promise;
-    const read = await OcrReader.recognize(canvas);
+    const read = await readUpright(canvas, OcrReader.recognize);
     canvas.width = 0;
     canvas.height = 0;
     return read;
@@ -289,7 +291,7 @@ export class DocumentPage {
       canvas.width = Math.round(image.naturalWidth * scale);
       canvas.height = Math.round(image.naturalHeight * scale);
       canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      return await OcrReader.recognize(canvas);
+      return await readUpright(canvas, OcrReader.recognize);
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -563,6 +565,22 @@ export class DocumentPage {
     this.status = `Forgot ${forgotten.name}. Its text is gone from this tab.`;
     this.render();
     return { ok: true, forgotten: forgotten, note: "That document's text and its facts are gone from this tab. To ask about it again, drop the file again." };
+  }
+
+  /**
+   * Say which pages had to be straightened, when any did. A page read sideways is read
+   * wrong, so a visitor should know the page was turned before it was read.
+   *
+   * @param {object[]} pages The OCR pages, each with its tilt in degrees.
+   * @return {string} The sentence, or nothing when every page was straight.
+   */
+  static straightened(pages) {
+    const turned = (pages || []).filter((one) => Math.abs(Number(one.skew) || 0) >= 0.5);
+    if (!turned.length) {
+      return "";
+    }
+    const most = Math.max(...turned.map((one) => Math.abs(one.skew)));
+    return ` ${turned.length} page${turned.length === 1 ? " was" : "s were"} straightened before reading (up to ${Math.round(most)}°).`;
   }
 
   /**
