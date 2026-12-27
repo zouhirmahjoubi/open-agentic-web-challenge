@@ -11,7 +11,7 @@ Condensed from the official rules page (https://cognizant-agenticweb.devpost.com
 
 - **Submission period:** Wednesday, November 11, 2026, 8:00 pm Pacific — Monday, January 11, 2027, 8:00 am Pacific.
 - **Deadline in UTC:** January 11, 2027, 16:00 UTC.
-- **Deadline in Morocco (Africa/Casablanca, UTC+1 in January):** January 11, 2027, 17:00.
+- **Deadline in Morocco (Africa/Casablanca, UTC+0):** January 11, 2027, 16:00.
 - **Judging:** January 11, 2027, 10:00 am Pacific — January 18, 2027, 5:00 pm Pacific.
 - **Winners announced:** on or around January 19, 2027, 8:00 am Pacific.
 - Draft submissions may be saved until the period ends; after that no changes to the submission, though the portfolio project can keep being updated.
