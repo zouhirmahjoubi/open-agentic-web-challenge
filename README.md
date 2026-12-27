@@ -16,9 +16,9 @@ Event page: https://cognizant-agenticweb.devpost.com/ — spec and starter mater
 | --- | --- |
 | Official deadline | **Monday, January 11, 2027, 8:00 am Pacific Time (PST, UTC-8)** |
 | Same moment, UTC | 16:00 UTC |
-| **Same moment, Morocco (Africa/Casablanca)** | **17:00, Monday, January 11, 2027** |
+| **Same moment, Morocco (Africa/Casablanca)** | **16:00, Monday, January 11, 2027** |
 
-Morocco runs on UTC+1 in January (it drops to UTC+0 only during Ramadan), so the deadline is 17:00 local time, not 16:00.
+Morocco has been on GMT (UTC+0) since 20 September 2026, when Decree 2.26.530 repealed the 2018 UTC+1 rule and abolished the Ramadan switch, so the deadline falls at 16:00 local time.
 
 Other dates: submission period opened November 11, 2026 at 8:00 pm Pacific; judging runs January 11, 2027 10:00 am Pacific to January 18, 2027 5:00 pm Pacific; winners announced on or around January 19, 2027.
 
@@ -74,5 +74,5 @@ Free: the rules state no purchase or payment is necessary, and a Devpost account
 6. **Deploy** on public HTTPS hosting.
 7. **Verify conformance**: the `.json` is reachable and valid, the runtime runs in a clean browser profile, and another agentic site can call in (or ours can call out).
 8. **Record the video** under two minutes, in your own voice, with the browser on screen; upload it public to YouTube.
-9. **Screenshots, text description, submit** on Devpost before 17:00 Morocco time on January 11, 2027.
+9. **Screenshots, text description, submit** on Devpost before 16:00 Morocco time on January 11, 2027.
 10. **Optional:** an Otari account and one honest sentence of feedback.
