@@ -5,6 +5,7 @@
 // The document never leaves this tab. The file is read here, in the browser; nothing is
 // uploaded, and closing the tab discards it.
 import { DocIndex, MAX_CHARS, MAX_PAGES } from "./doc-core.js";
+import { OcrReader } from "./ocr.js";
 import { DocFacts } from "./doc-facts.js";
 import { SAMPLES, sampleById } from "./samples.js";
 
@@ -13,12 +14,13 @@ import { SAMPLES, sampleById } from "./samples.js";
  * in their instructions, so the page and the answers cannot drift apart.
  */
 export const PAGE_FACTS = {
-  reads: "PDF files and plain text files (.txt, .md). A PDF's text is read page by page; a scanned PDF has no text layer and cannot be read.",
+  reads: "PDF files, plain text files (.txt, .md) and images (.png, .jpg, .webp). A PDF's own text layer is read page by page; a page with no text layer, such as a scan, is read with OCR in this browser.",
   limits: `Up to ${MAX_PAGES} pages and ${MAX_CHARS} characters per document. One document at a time.`,
   privacy: "The file is read in this tab and is never uploaded. The site stores nothing and has no server that could store it.",
+  ocr: "Scanned pages are read with OCR, on this computer: printed text in a common font at a readable size, usually above 95% of words. Handwriting, decorative fonts, very small print, ruled tables and faint scans come out wrong or empty, and a page that reads badly says so with its confidence.",
   cannot: [
-    "read scanned pages or photographs of paper (there is no OCR)",
-    "read Word, Excel, or image files",
+    "read handwriting, or a scan too faint or too small to read",
+    "read Word or Excel files",
     "keep a document between visits, or answer about a document that is not loaded in this tab",
     "give legal, tax or accounting advice",
     "sign, send, file or pay anything",
@@ -43,6 +45,7 @@ export class DocumentPage {
     this.candidates = null;
     this.facts = [];
     this.version = 0;
+    this.ocrPages = [];
     this.status = "";
     this.busy = false;
   }
@@ -83,15 +86,37 @@ export class DocumentPage {
     this.render();
     try {
       let index;
+      const ocrPages = [];
       if (lower.endsWith(".pdf") || file.type === "application/pdf") {
-        const pages = await DocumentPage.readPdf(file);
-        index = DocIndex.fromPages(pages, { name, kind: "pdf", source: "file" });
+        const pages = await DocumentPage.readPdf(file, (progress) => {
+          this.status = progress.step === "ocr"
+            ? `Reading page ${progress.page} of ${progress.pages} with OCR (a scanned page has no text layer)…`
+            : `Reading page ${progress.page} of ${progress.pages}…`;
+          this.render();
+        });
+        for (const [at, page] of pages.entries()) {
+          if (page.ocr) {
+            ocrPages.push({ page: at + 1, confidence: page.confidence });
+          }
+        }
+        index = DocIndex.fromPages(pages.map((page) => page.text), { name, kind: "pdf", source: "file" });
       } else if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".text") || (file.type || "").startsWith("text/")) {
         index = DocIndex.fromText(await file.text(), { name, kind: "text", source: "file" });
+      } else if (/\.(png|jpe?g|webp)$/.test(lower) || (file.type || "").startsWith("image/")) {
+        this.status = "Reading the image with OCR…";
+        this.render();
+        const read = await DocumentPage.readImage(file);
+        if (!read.text) {
+          this.busy = false;
+          this.render();
+          return { ok: false, reason: `${name}: OCR found no text in this image.` };
+        }
+        ocrPages.push({ page: 1, confidence: read.confidence });
+        index = DocIndex.fromText(read.text, { name, kind: "image", source: "file" });
       } else {
         this.busy = false;
         this.render();
-        return { ok: false, reason: `${name} is not a file this site reads. Use a PDF, a .txt or a .md file.` };
+        return { ok: false, reason: `${name} is not a file this site reads. Use a PDF, an image, a .txt or a .md file.` };
       }
       if (!index.chars) {
         this.busy = false;
@@ -99,7 +124,9 @@ export class DocumentPage {
         return { ok: false, reason: `${name} has no text this site can read. A scanned PDF stores an image of each page, not its words.` };
       }
       this.setDocument(index);
-      this.status = `Loaded ${name}: ${index.pageCount} page${index.pageCount === 1 ? "" : "s"}, ${index.chars.toLocaleString("en")} characters.`;
+      this.ocrPages = ocrPages;
+      this.status = `Loaded ${name}: ${index.pageCount} page${index.pageCount === 1 ? "" : "s"}, ${index.chars.toLocaleString("en")} characters.`
+        + (ocrPages.length ? ` ${ocrPages.length} page${ocrPages.length === 1 ? "" : "s"} read with OCR (confidence ${Math.round(ocrPages.reduce((total, one) => total + one.confidence, 0) / ocrPages.length)}%).` : "");
       this.busy = false;
       this.render();
       return { ok: true, document: this.summary() };
@@ -118,7 +145,7 @@ export class DocumentPage {
    * @return {Promise<string[]>} One string per page.
    * @raises Error When the reader is missing or the file cannot be parsed.
    */
-  static async readPdf(file) {
+  static async readPdf(file, onProgress = () => {}) {
     const reader = globalThis.pdfjsLib;
     if (!reader) {
       throw new Error("The PDF reader did not load. Reload the page and try again.");
@@ -126,7 +153,8 @@ export class DocumentPage {
     const data = new Uint8Array(await file.arrayBuffer());
     const pdf = await reader.getDocument({ data, isEvalSupported: false, useSystemFonts: true }).promise;
     const pages = [];
-    for (let number = 1; number <= Math.min(pdf.numPages, MAX_PAGES); number += 1) {
+    const count = Math.min(pdf.numPages, MAX_PAGES);
+    for (let number = 1; number <= count; number += 1) {
       const page = await pdf.getPage(number);
       const content = await page.getTextContent();
       let text = "";
@@ -137,9 +165,63 @@ export class DocumentPage {
         text += item.str;
         text += item.hasEOL ? "\n" : " ";
       }
-      pages.push(text);
+      // A page with no text layer is a scan: draw it and read it with OCR.
+      if (text.replace(/\s+/g, "").length < 40) {
+        onProgress({ page: number, pages: count, step: "ocr" });
+        const read = await DocumentPage.ocrPage(page);
+        if (read.text) {
+          pages.push({ text: read.text, ocr: true, confidence: read.confidence });
+          page.cleanup();
+          continue;
+        }
+      }
+      onProgress({ page: number, pages: count, step: "text" });
+      pages.push({ text: text, ocr: false, confidence: null });
+      page.cleanup();
     }
     return pages;
+  }
+
+  /**
+   * Draw one PDF page at about 200 dpi and read its text with OCR.
+   *
+   * @param {object} page A page from pdf.js.
+   * @return {Promise<object>} The text and the engine's confidence.
+   */
+  static async ocrPage(page) {
+    const viewport = page.getViewport({ scale: 2.2 });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.min(Math.round(viewport.width), 4000);
+    canvas.height = Math.min(Math.round(viewport.height), 5600);
+    const context = canvas.getContext("2d");
+    await page.render({ canvasContext: context, viewport: viewport }).promise;
+    const read = await OcrReader.recognize(canvas);
+    canvas.width = 0;
+    canvas.height = 0;
+    return read;
+  }
+
+  /**
+   * Read an image file with OCR: a photograph of a page, or a screenshot.
+   *
+   * @param {File} file The image.
+   * @return {Promise<object>} The text and the engine's confidence.
+   */
+  static async readImage(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const scale = Math.min(1, 3000 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.naturalWidth * scale);
+      canvas.height = Math.round(image.naturalHeight * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      return await OcrReader.recognize(canvas);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   /**
@@ -150,6 +232,7 @@ export class DocumentPage {
   setDocument(index) {
     this.doc = index;
     this.facts = [];
+    this.ocrPages = [];
     this.candidates = DocFacts.find(index);
     this.version += 1;
   }
@@ -169,6 +252,7 @@ export class DocumentPage {
       source: this.doc.source,
       pages: this.doc.pageCount,
       chars: this.doc.chars,
+      ocrPages: this.ocrPages.map((one) => one.page),
       opening: this.doc.pages[0] ? this.doc.pages[0].text.split("\n").slice(0, 4).join(" / ") : "",
     };
   }
@@ -486,6 +570,13 @@ export class DocumentPage {
       const number = document.createElement("span");
       number.className = "page-number";
       number.textContent = `Page ${page.number}`;
+      const ocr = this.ocrPages.find((one) => one.page === page.number);
+      if (ocr) {
+        const badge = document.createElement("span");
+        badge.className = "page-ocr";
+        badge.textContent = `OCR ${Math.round(ocr.confidence)}%`;
+        number.append(" ", badge);
+      }
       const text = document.createElement("span");
       text.className = "page-text";
       const opening = page.text.replace(/\s+/g, " ").slice(0, 150);

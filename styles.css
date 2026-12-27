@@ -212,6 +212,16 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 48px; }
   font-size: 0.83rem;
 }
 .page-number { font: 600 0.74rem/1 var(--mono); color: var(--accent-dark); text-transform: uppercase; letter-spacing: 0.04em; }
+.page-ocr {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #f3e6dc;
+  color: #8a4520;
+  font: 600 0.62rem/1.2 var(--sans);
+  letter-spacing: 0.04em;
+}
 .page-text { color: #45423a; overflow-wrap: anywhere; }
 
 .status { min-height: 1.2em; margin: 14px 0 0; font-size: 0.84rem; color: var(--accent-dark); }

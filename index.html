@@ -9,6 +9,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5f4e'/%3E%3Cpath d='M9 8h10l5 5v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z' fill='%23f7f4ed'/%3E%3Cpath d='M19 8v5h5' fill='none' stroke='%231f5f4e' stroke-width='1.6'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <script src="lib/pdfjs/pdf.min.js" defer></script>
+  <script src="lib/tesseract/tesseract.min.js" defer></script>
   <script type="module" src="site.js"></script>
 </head>
 <body>
@@ -33,7 +34,7 @@
       <h1>Any document becomes an agent<br>other agents can talk to.</h1>
       <p class="lede">Drop an invoice, a contract, a ticket or a receipt. The site reads it in your browser, then a network of agents answers questions about it — the total, the dates, the parties, the cancellation terms — and gives the page each answer came from. Another agentic website can call the same network and get the same answer as structured JSON, with no human in the loop.</p>
       <ul class="hero-points">
-        <li><strong>Nothing is uploaded.</strong> The file is read in this tab; the site has no server that could store it.</li>
+        <li><strong>Nothing is uploaded.</strong> The file is read in this tab, and a scanned page is read with OCR on your own machine; the site has no server that could store it.</li>
         <li><strong>You bring the key.</strong> The host pays for no model calls.</li>
         <li><strong>Callable.</strong> One URL, one consent card, one JSON contract.</li>
       </ul>
@@ -48,8 +49,8 @@
 
         <div class="drop" id="doc-drop">
           <input type="file" id="doc-file" accept=".pdf,.txt,.md,application/pdf,text/plain" class="visually-hidden">
-          <p class="drop-title"><label for="doc-file" class="drop-label">Drop a PDF here</label> or <span class="drop-or">choose a file</span></p>
-          <p class="drop-note">PDF, .txt or .md, up to 25 MB and 120 pages. Read in this tab, never uploaded.</p>
+          <p class="drop-title"><label for="doc-file" class="drop-label">Drop a PDF or a photo of a page</label> or <span class="drop-or">choose a file</span></p>
+          <p class="drop-note">PDF, .txt, .md, .png, .jpg or .webp, up to 25 MB and 120 pages. Scanned pages are read with OCR in this tab. Never uploaded.</p>
         </div>
 
         <div class="doc-summary">

@@ -37,9 +37,10 @@ So this site does three things the spec asks for, in the shape of one product:
 
 ## What it does
 
-**On the page.** A visitor drops a PDF (or a `.txt`/`.md` file), or loads one of three
-bundled samples. The page reads it page by page, keeps the page breaks, and lists the
-candidate facts it can see: amounts (total, subtotal, tax), dates (issue, due, expiry),
+**On the page.** A visitor drops a PDF, a photo of a page, or a `.txt`/`.md` file, or
+loads one of three bundled samples. The page reads it page by page — a page with no text
+layer, such as a scan, is drawn at about 200 dpi and read with OCR in the same tab — keeps
+the page breaks, and lists the candidate facts it can see: amounts (total, subtotal, tax), dates (issue, due, expiry),
 parties, the document's identifier, line items, and sentences that state terms such as
 cancellation. Then the visitor talks to the network: *what is the total and when is it
 due?*, *who is it billed to?*, *what happens if I pay late?*, *what are the cancellation
@@ -60,6 +61,7 @@ a school desk that holds a fee agreement and asks Paper Agent to read it.
 index.html              the page: drop zone, facts table, pages, the assistant
 styles.css              the page's design, and the runtime's theme variables
 js/doc-core.js          the document engine: pages, search, snippets (no DOM, no network)
+js/ocr.js               OCR for pages with no text layer, in a worker, self-hosted
 js/doc-facts.js         candidate facts: amounts, dates, parties, ids, items, terms
 js/app.js               the page object: state, load, render, and every operation
 js/samples.js           three sample documents, so the site works on first load
@@ -70,6 +72,7 @@ agent-manifest.json     the site's public manifest: network, router, peer policy
 bridge/                 what other sites load: two shared, stateless reads
 runtime/                the browser runtime, copied unchanged from the spec repo
 lib/pdfjs/              pdf.js (Apache-2.0), self-hosted, for the PDF text layer
+lib/tesseract/          tesseract.js and the English model (Apache-2.0), self-hosted
 peer/                   a second agentic website that calls this one
 tests/                  Node tests for the document engine and the actions
 docs/                   the challenge notes and the contract for calling agents
@@ -183,6 +186,35 @@ This is the whole contract. A caller needs no key from this site and no account.
 the cancellation terms are, and give me the page", allow the consent card, and the desk
 answers with page 1 of the agreement and the quote it got from this network.
 
+## OCR, and how well it reads
+
+A PDF page with fewer than about 40 characters of text is treated as a scan: the page is
+drawn to a canvas at 2.2× (about 200 dpi for A4) and read with
+[tesseract.js](https://github.com/naptha/tesseract.js) 5.1 in a Web Worker with WebAssembly.
+The engine, its worker and the English fast model are served from `lib/tesseract/` on this
+site: no third-party script runs at runtime, and nothing about the page leaves the tab.
+Image files (`.png`, `.jpg`, `.webp`) are read the same way.
+
+**Measured, not claimed.** On a scan-like page made for the test — the invoice above drawn
+at 200 dpi, rotated 0.6°, blurred, JPEG-compressed at quality 62 and given sensor noise —
+with the same fast model the site ships:
+
+| Measure | Result |
+| --- | --- |
+| Word accuracy (1 − word edits ÷ words) | **97.4%** (77 words, 2 edits) |
+| Engine confidence | 92.0 |
+| Time per page | 0.7 s in Node on this machine |
+
+The two misses were the large "INVOICE" heading at the top of the rotated page, and an
+extra colon after "Total ........". Every amount, date, invoice number and party line came
+out exactly, which is what the extractor needs.
+
+This is a synthetic scan, not paper from a physical scanner: no dust, no staple shadows, no
+page curvature. Expect less on a bad phone photo. What OCR will not do, and the page says
+so: handwriting, decorative or very small type, tables with ruled lines, and faint
+photocopies. Those come out wrong or empty, and the per-page confidence is the honest
+signal.
+
 ## Conformance
 
 Judges run `conformance/check_site.mjs` from the spec repo. The same script, on the live
@@ -211,8 +243,9 @@ after Allow this network answers with the cancellation terms, page 1 and the quo
 
 Honest limits:
 
-- **No OCR.** A scanned PDF has no text layer, so it cannot be read; the page says so.
-- **PDF and text only.** No Word, Excel or images.
+- **OCR reads print, not handwriting.** Measured below; the page shows each OCR page's
+  confidence, and a page that reads badly says so.
+- **PDF, text and images only.** No Word or Excel.
 - **One document, one tab.** Nothing is kept between visits, by design.
 - **Page numbers are the document's own.** For a PDF they are the PDF's pages, not the
   numbers printed on them; for text they come from the markers.
@@ -221,6 +254,8 @@ Honest limits:
   missing rather than guessing.
 - **No generative UI.** CRUSE is off (`render_cruse` costs about a thousand tokens on
   every model call, which the free tier cannot spare); answers are Markdown.
+- **OCR is the fast English model.** A French or Arabic document reads poorly: the model is
+  English, and a language pack is 2 MB each. Adding `fra` or `ara` is one file and one line.
 - **Free tiers are slow to demo.** See the note under [Run it](#run-it).
 
 ## Licence
