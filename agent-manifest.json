@@ -19,6 +19,44 @@
         "Which dates appear in the document, and what is each one for?",
         "What are the cancellation and refund terms?"
       ]
+    },
+    {
+      "name": "paper_agent_invoice",
+      "front_man": "invoice_assistant",
+      "hocon": "./paper_agent_invoice.network.json",
+      "description": "Answers questions about the invoice in this tab: totals, VAT, dates, parties and payment terms, with page references.",
+      "tags": [
+        "agentified-website",
+        "documents",
+        "named-document-network"
+      ],
+      "sample_queries": [
+        "What is the total on this invoice, and when is it due?",
+        "Who issued this document, and who is it billed to?",
+        "List the line items with their amounts.",
+        "What happens if I pay late?",
+        "Which dates appear in the document, and what is each one for?",
+        "What are the cancellation and refund terms?"
+      ]
+    },
+    {
+      "name": "paper_agent_contract",
+      "front_man": "contract_assistant",
+      "hocon": "./paper_agent_contract.network.json",
+      "description": "Answers questions about the contract in this tab: parties, term, fees and termination clauses, with page references.",
+      "tags": [
+        "agentified-website",
+        "documents",
+        "named-document-network"
+      ],
+      "sample_queries": [
+        "What is the total on this invoice, and when is it due?",
+        "Who issued this document, and who is it billed to?",
+        "List the line items with their amounts.",
+        "What happens if I pay late?",
+        "Which dates appear in the document, and what is each one for?",
+        "What are the cancellation and refund terms?"
+      ]
     }
   ],
   "llm_router": {
@@ -53,6 +91,24 @@
           "paper_assistant"
         ],
         "url": "paper_agent"
+      },
+      {
+        "network": "paper_agent_invoice",
+        "front_man": "invoice_assistant",
+        "aliases": [
+          "paper_agent_invoice",
+          "invoice_assistant"
+        ],
+        "url": "paper_agent_invoice"
+      },
+      {
+        "network": "paper_agent_contract",
+        "front_man": "contract_assistant",
+        "aliases": [
+          "paper_agent_contract",
+          "contract_assistant"
+        ],
+        "url": "paper_agent_contract"
       }
     ],
     "imports": [],

@@ -9,6 +9,24 @@
         "paper_assistant"
       ],
       "url": "paper_agent"
+    },
+    {
+      "network": "paper_agent_invoice",
+      "front_man": "invoice_assistant",
+      "aliases": [
+        "paper_agent_invoice",
+        "invoice_assistant"
+      ],
+      "url": "paper_agent_invoice"
+    },
+    {
+      "network": "paper_agent_contract",
+      "front_man": "contract_assistant",
+      "aliases": [
+        "paper_agent_contract",
+        "contract_assistant"
+      ],
+      "url": "paper_agent_contract"
     }
   ],
   "imports": [],
