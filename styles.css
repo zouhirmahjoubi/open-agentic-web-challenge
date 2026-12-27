@@ -257,12 +257,15 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 48px; }
   --ns-muted: #6a655a;
 }
 
+/* The chat takes the panel's full width, and the network's agents sit under it: at this
+   panel's width a side column squeezed the messages into a narrow strip. */
 .assistant-panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   margin-top: 12px;
 }
+#agent-app [data-ns-slot="agents"] { max-height: 170px; overflow: auto; }
 
 /* Set the height once the runtime has mounted the chat, so a failed load leaves no
    empty box. */
@@ -328,7 +331,6 @@ body > dialog button { margin-right: 8px; }
 }
 
 @media (max-width: 760px) {
-  .assistant-panels { grid-template-columns: 1fr; }
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
   .topnav { gap: 12px; font-size: 0.85rem; }
