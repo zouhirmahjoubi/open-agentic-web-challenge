@@ -201,6 +201,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 48px; }
 .second { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .second-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .hint-inline { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.warning { margin-top: 18px; padding: 12px 14px; border: 1px solid #e0b98a; border-left: 3px solid var(--warm); border-radius: 10px; background: #fdf4ec; }
+.warning .subhead { margin-top: 0; color: #8a4520; }
+.warning p { margin: 0; font-size: 0.85rem; color: #4a3a2c; }
+
 .citations { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .citation-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .citation {
