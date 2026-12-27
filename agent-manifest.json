@@ -1,0 +1,87 @@
+{
+  "brand": "Paper Agent",
+  "networks": [
+    {
+      "name": "paper_agent",
+      "front_man": "paper_assistant",
+      "hocon": "./paper_agent.network.json",
+      "description": "Ask one document in this tab what it says: amounts, dates, parties, line items and terms, each with the page it came from.",
+      "tags": [
+        "agentified-website",
+        "documents",
+        "extraction"
+      ],
+      "sample_queries": [
+        "What is the total on this invoice, and when is it due?",
+        "Who issued this document, and who is it billed to?",
+        "List the line items with their amounts.",
+        "What happens if I pay late?",
+        "Which dates appear in the document, and what is each one for?",
+        "What are the cancellation and refund terms?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.groq.com/openai/v1",
+    "mock": false,
+    "byok_router": "https://api.groq.com/openai/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "This site calls no partner networks. Other sites call this one; each visitor agrees on a card first."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "paper_agent",
+    "front_man": "paper_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1f5f4e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "paper_agent",
+        "front_man": "paper_assistant",
+        "aliases": [
+          "paper_agent",
+          "paper_assistant"
+        ],
+        "url": "paper_agent"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_document_state",
+      "search_document",
+      "read_page",
+      "extract_facts",
+      "compare_documents",
+      "record_fact",
+      "forget_document",
+      "get_capabilities",
+      "analyse_text"
+    ]
+  }
+}

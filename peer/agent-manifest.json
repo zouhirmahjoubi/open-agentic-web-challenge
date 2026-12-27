@@ -1,0 +1,63 @@
+{
+  "brand": "Northwind School desk",
+  "networks": [
+    {
+      "name": "school_desk",
+      "front_man": "school_assistant",
+      "hocon": "./school_desk.network.json",
+      "description": "Answers parents about the school's fee agreement, and asks the Paper Agent network to read it with page references.",
+      "tags": ["agentified-website", "demo-caller"],
+      "sample_queries": [
+        "What does the fee agreement say the total is, and when is it due?",
+        "If a family withdraws in October, what does it owe?",
+        "Ask Paper Agent what the cancellation terms are, and give me the page."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.groq.com/openai/v1",
+    "mock": false,
+    "byok_router": "https://api.groq.com/openai/v1"
+  },
+  "allowed_peers": ["https://zouhirmahjoubi.github.io"],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the Paper Agent network, after the visitor agrees on the consent card."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "school_desk",
+    "front_man": "school_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": { "primary": "#1f5f4e" },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "school_desk",
+        "front_man": "school_assistant",
+        "aliases": ["school_desk", "school_assistant"],
+        "url": "school_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["get_fee_contract"]
+  }
+}
