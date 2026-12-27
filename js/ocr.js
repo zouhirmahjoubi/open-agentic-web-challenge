@@ -6,21 +6,21 @@
 // too: printed text in a common font at a reasonable size reads well; handwriting,
 // decorative fonts, very small print, tables with ruled lines and low-contrast scans do not.
 
-/** Where this site keeps the engine, its worker and the English model. */
+/** Where this site keeps the engine, its worker and its language models. */
 const BASE = new URL("../lib/tesseract/", import.meta.url).href;
 
-/** The language pack the site ships: English, the fast model. */
-const LANGUAGE = "eng";
+/** The models this site ships: English, French and Arabic. */
+export const MODELS = ["eng", "fra", "ara"];
 
 /**
  * Reads text from a canvas or an image, with one engine shared by every page.
  */
 export class OcrReader {
-  /** The worker, once it is up. */
-  static worker = null;
+  /** The workers, one per language, once they are up. */
+  static workers = new Map();
 
-  /** The promise that starts the worker, so two pages never start two of them. */
-  static starting = null;
+  /** The promises that start them, so two pages never start two of the same. */
+  static starting = new Map();
 
   /**
    * Start the engine if it is not running.
@@ -28,19 +28,20 @@ export class OcrReader {
    * @return {Promise<object>} The tesseract.js worker.
    * @raises Error When the engine is missing or cannot start.
    */
-  static async ready() {
-    if (OcrReader.worker) {
-      return OcrReader.worker;
+  static async ready(language = "eng") {
+    const model = MODELS.includes(language) ? language : "eng";
+    if (OcrReader.workers.has(model)) {
+      return OcrReader.workers.get(model);
     }
-    if (OcrReader.starting) {
-      return OcrReader.starting;
+    if (OcrReader.starting.has(model)) {
+      return OcrReader.starting.get(model);
     }
     const tesseract = globalThis.Tesseract;
     if (!tesseract) {
       throw new Error("The OCR engine did not load, so a scanned page cannot be read. Reload the page and try again.");
     }
-    OcrReader.starting = (async () => {
-      const worker = await tesseract.createWorker(LANGUAGE, 1, {
+    OcrReader.starting.set(model, (async () => {
+      const worker = await tesseract.createWorker(model, 1, {
         workerPath: `${BASE}worker.min.js`,
         corePath: `${BASE}tesseract-core-simd.wasm.js`,
         langPath: BASE,
@@ -50,19 +51,23 @@ export class OcrReader {
       });
       OcrReader.worker = worker;
       return worker;
-    })();
-    return OcrReader.starting;
+    })());
+    const started = await OcrReader.starting.get(model);
+    OcrReader.workers.set(model, started);
+    OcrReader.starting.delete(model);
+    return started;
   }
 
   /**
    * Read the text in an image or a canvas.
    *
    * @param {HTMLCanvasElement|HTMLImageElement|string} source What to read.
+   * @param {string} [language] The model to read it with: eng, fra or ara.
    * @return {Promise<object>} The text, and the engine's own confidence from 0 to 100.
    * @raises Error When the engine cannot start or the image cannot be read.
    */
-  static async recognize(source) {
-    const worker = await OcrReader.ready();
+  static async recognize(source, language = "eng") {
+    const worker = await OcrReader.ready(language);
     const { data } = await worker.recognize(source);
     // Where each word sits, so the page's tilt can be measured from the same read that
     // produced the text rather than guessed at from the image. The engine's own baseline
@@ -84,11 +89,10 @@ export class OcrReader {
    * @return {Promise<void>} Resolves when it has stopped.
    */
   static async stop() {
-    if (OcrReader.worker) {
-      const worker = OcrReader.worker;
-      OcrReader.worker = null;
-      OcrReader.starting = null;
+    for (const worker of OcrReader.workers.values()) {
       await worker.terminate();
     }
+    OcrReader.workers.clear();
+    OcrReader.starting.clear();
   }
 }

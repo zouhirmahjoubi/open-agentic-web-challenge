@@ -14,7 +14,7 @@ const CURRENCY = String.raw`(?:USD|EUR|MAD|GBP|CHF|CAD|TND|DZD|€|\$|£|DH|Dhs?
 
 /** The labels a document puts before its most important amounts. */
 const AMOUNT_LABELS = [
-  ["total", String.raw`(?:grand total|total amount|amount due|balance due|total due|total ttc|net a payer|net à payer|total à payer|montant total|total general|total général|\btotal\b)`],
+  ["total", String.raw`(?:grand total|total amount|amount due|balance due|total due|total ttc|net a payer|net à payer|total à payer|montant total|total general|total général|(?<!sous-)(?<!sub-)(?<!sub )\btotal\b)`],
   ["subtotal", String.raw`(?:subtotal|sub-total|sous-total|total ht|net ht|hors taxes)`],
   ["tax", String.raw`(?:\bvat\b|\btva\b|\btax\b|sales tax|gst|impôt|الضريبة)`],
   ["shipping", String.raw`(?:shipping|delivery fee|frais de port|frais de livraison|port)`],
