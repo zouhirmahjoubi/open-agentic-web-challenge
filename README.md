@@ -248,6 +248,14 @@ in the page in headless Chrome reads: *"1 page, 502 characters. 1 page read with
 the invoice number, both parties, both dates and both line items. So the browser path is
 verified, not only the Node measurement.
 
+A page is read in the language it is written in. The first read is English, because that
+model is always there; what it returns is enough to tell whether the page is really French or
+Arabic, and if it clearly is, the page is read again with that model and the status says
+*"Read as French."* Reading a French page with the English model does not fail, it produces
+confident nonsense, so this matters more than it sounds. Three models ship in
+`lib/tesseract/`: English, French and Arabic. A page whose language is unclear is read as
+English and not guessed at.
+
 Every dropped file gets a fingerprint: the SHA-256 of the file and of each page's text,
 shown as the first twelve characters in the status line and handed to the agents with the
 rest of the page state. It is what lets a citation name the exact bytes it came from, and

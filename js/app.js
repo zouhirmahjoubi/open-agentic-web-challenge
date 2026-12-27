@@ -10,6 +10,7 @@ import { HiddenTextFinder } from "./hidden-text.js";
 import { CitationPills } from "./citation-pills.js";
 import { readUpright } from "./deskew.js";
 import { fingerprint } from "./fingerprint.js";
+import { detectLanguage } from "./language.js";
 import { DocFacts } from "./doc-facts.js";
 import { SAMPLES, sampleById } from "./samples.js";
 
@@ -110,7 +111,7 @@ export class DocumentPage {
         hiddenText = read.hidden;
         for (const [at, page] of pages.entries()) {
           if (page.ocr) {
-            ocrPages.push({ page: at + 1, confidence: page.confidence, skew: page.skew || 0 });
+            ocrPages.push({ page: at + 1, confidence: page.confidence, skew: page.skew || 0, languageCode: page.languageCode || "en", languageName: page.language || "" });
           }
         }
         index = DocIndex.fromPages(pages.map((page) => page.text), { name, kind: "pdf", source: "file" });
@@ -125,7 +126,7 @@ export class DocumentPage {
           this.render();
           return { ok: false, reason: `${name}: OCR found no text in this image.` };
         }
-        ocrPages.push({ page: 1, confidence: read.confidence, skew: read.skew || 0 });
+        ocrPages.push({ page: 1, confidence: read.confidence, skew: read.skew || 0, languageCode: read.languageCode || "en", languageName: read.language || "" });
         index = DocIndex.fromText(read.text, { name, kind: "image", source: "file" });
       } else {
         this.busy = false;
@@ -154,6 +155,7 @@ export class DocumentPage {
       this.status = `Loaded ${name}: ${index.pageCount} page${index.pageCount === 1 ? "" : "s"}, ${index.chars.toLocaleString("en")} characters.`
         + (ocrPages.length ? ` ${ocrPages.length} page${ocrPages.length === 1 ? "" : "s"} read with OCR (confidence ${Math.round(ocrPages.reduce((total, one) => total + one.confidence, 0) / ocrPages.length)}%).` : "")
         + DocumentPage.straightened(ocrPages)
+        + DocumentPage.readAs(ocrPages)
         + (print.short ? ` Fingerprint ${print.short}.` : "");
       this.busy = false;
       this.render();
@@ -204,7 +206,7 @@ export class DocumentPage {
         onProgress({ page: number, pages: count, step: "ocr" });
         const read = await DocumentPage.ocrPage(page);
         if (read.text) {
-          pages.push({ text: read.text, ocr: true, confidence: read.confidence, skew: read.skew || 0 });
+          pages.push({ text: read.text, ocr: true, confidence: read.confidence, skew: read.skew || 0, languageCode: read.languageCode || "en", language: read.language || "" });
           page.cleanup();
           continue;
         }
@@ -280,10 +282,31 @@ export class DocumentPage {
     canvas.height = Math.min(Math.round(viewport.height), 5600);
     const context = canvas.getContext("2d");
     await page.render({ canvasContext: context, viewport: viewport }).promise;
-    const read = await readUpright(canvas, OcrReader.recognize);
+    const read = await DocumentPage.readCanvas(canvas);
     canvas.width = 0;
     canvas.height = 0;
     return read;
+  }
+
+  /**
+   * Read one page: in the language it is written in, and upright.
+   *
+   * The first read is in English, because that is the model that is always there. What it
+   * returns is enough to tell whether the page is really French or Arabic, and if it is,
+   * the page is read again with that model: reading a French page with the English model
+   * does not fail, it produces confident nonsense.
+   *
+   * @param {HTMLCanvasElement} canvas The page as drawn.
+   * @return {Promise<object>} The text, the confidence, the tilt corrected, and the language.
+   */
+  static async readCanvas(canvas) {
+    const first = await readUpright(canvas, (one) => OcrReader.recognize(one));
+    const language = detectLanguage(first.text);
+    if (language.confident && language.code !== "en") {
+      const again = await readUpright(canvas, (one) => OcrReader.recognize(one, language.model));
+      return { ...again, language: language.name, languageCode: language.code };
+    }
+    return { ...first, language: language.name, languageCode: language.code };
   }
 
   /**
@@ -303,7 +326,7 @@ export class DocumentPage {
       canvas.width = Math.round(image.naturalWidth * scale);
       canvas.height = Math.round(image.naturalHeight * scale);
       canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      return await readUpright(canvas, OcrReader.recognize);
+      return await DocumentPage.readCanvas(canvas);
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -588,6 +611,15 @@ export class DocumentPage {
    * @param {object[]} pages The OCR pages, each with its tilt in degrees.
    * @return {string} The sentence, or nothing when every page was straight.
    */
+  static readAs(pages) {
+    const named = (pages || []).filter((one) => one.languageCode && one.languageCode !== "en");
+    if (!named.length) {
+      return "";
+    }
+    const names = [...new Set(named.map((one) => one.languageName).filter(Boolean))];
+    return names.length ? ` Read as ${names.join(", ")}.` : "";
+  }
+
   static straightened(pages) {
     const turned = (pages || []).filter((one) => Math.abs(Number(one.skew) || 0) >= 0.5);
     if (!turned.length) {
