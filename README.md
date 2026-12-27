@@ -14,6 +14,9 @@ conforming to the [Minimum Viable Specification](https://github.com/cognizant-ai
 
 - **Live site:** https://zouhirmahjoubi.github.io/open-agentic-web-challenge/
 - **Network URL:** https://zouhirmahjoubi.github.io/open-agentic-web-challenge/paper_agent
+- **Named networks:** `paper_agent_invoice` and `paper_agent_contract`, the same graph
+  published as entry points for one kind of document (see [Three published
+  networks](#three-published-networks-and-what-that-does-not-mean))
 - **Conformance:** `node conformance/check_site.mjs <the live URL>` → `Result: PASS` (see [Conformance](#conformance))
 
 ## Why this, and not another chatbot
@@ -144,6 +147,26 @@ node agentic-web/skills/agentify-website/scripts/build_network.mjs \
 `build_network.mjs` writes `paper_agent.network.json`, `agent-mcp.json`, the
 `.well-known/` discovery files and the bridge's own manifest, and checks the network
 against the runtime's validator. Never edit those generated files by hand.
+
+## Three published networks, and what that does not mean
+
+The manifest publishes three networks: `paper_agent`, and two named entry points,
+`paper_agent_invoice` and `paper_agent_contract`. They run the same agent graph and the same
+site actions; the named ones change only the front agent's scope, its description and its
+sample questions, so a caller can ask for "the invoice reader" by name.
+
+What this is **not**: a network per document. The document lives in the visitor's tab and is
+never published, so a dropped PDF cannot have a network of its own, because there would be
+nothing public to fetch. A named network is an entry point for a kind of document, and the
+visitor still loads the document in the page. The spec's model is a static published network
+per name, resolved through the manifest; this site keeps that model and does not pretend
+otherwise.
+
+The two named files are generated, never hand-edited: the spec repository's
+`build_network.mjs` builds one network per manifest (it validates the HOCON it is given
+against `networks[0]`), so `scripts/build_named_networks.mjs` derives them from the built
+`paper_agent.network.json`, changing only the front agent's name, scope and sample
+questions. Run the base build first, then the script.
 
 ## How another agent calls it
 
