@@ -392,3 +392,81 @@ body > dialog button { margin-right: 8px; }
   .assistant-review dd { margin-bottom: 8px; }
   .topnav { gap: 12px; font-size: 0.85rem; }
 }
+
+/* Numbered pills under an answer, and the quote they open on hover. */
+.ns-cite-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.ns-cite-pills-label {
+  color: var(--muted, #6b7280);
+  letter-spacing: 0.02em;
+}
+
+.ns-cite-pill {
+  position: relative;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--line, #d6d9de);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: var(--ink, #14181f);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ns-cite-pill:hover,
+.ns-cite-pill:focus-visible {
+  border-color: var(--accent, #1f6feb);
+  color: var(--accent, #1f6feb);
+}
+
+.ns-cite-card {
+  position: absolute;
+  bottom: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 20;
+  display: none;
+  flex-direction: column;
+  gap: 0.15rem;
+  width: max-content;
+  max-width: min(24rem, 70vw);
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line, #d6d9de);
+  border-radius: 0.5rem;
+  background: var(--surface, #fff);
+  box-shadow: 0 6px 20px rgba(16, 22, 34, 0.14);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  color: var(--ink, #14181f);
+}
+
+.ns-cite-pill:hover .ns-cite-card,
+.ns-cite-pill:focus-visible .ns-cite-card {
+  display: flex;
+}
+
+.ns-cite-card-where {
+  color: var(--muted, #6b7280);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ns-cite-card-quote {
+  font-weight: 600;
+}
+
+.ns-cite-card-around {
+  color: var(--muted, #6b7280);
+}

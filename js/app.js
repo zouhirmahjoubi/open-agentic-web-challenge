@@ -7,6 +7,7 @@
 import { DocIndex, MAX_CHARS, MAX_PAGES } from "./doc-core.js";
 import { OcrReader } from "./ocr.js";
 import { HiddenTextFinder } from "./hidden-text.js";
+import { CitationPills } from "./citation-pills.js";
 import { DocFacts } from "./doc-facts.js";
 import { SAMPLES, sampleById } from "./samples.js";
 
@@ -839,6 +840,7 @@ export class DocumentPage {
     this.renderFacts();
     this.renderHiddenText();
     this.renderCitations();
+    this.startCitationPills();
     this.renderPageView();
     this.renderCompare();
     this.renderPages();
@@ -908,6 +910,32 @@ export class DocumentPage {
     if (text) {
       text.textContent = HiddenTextFinder.describe(this.hiddenText);
     }
+  }
+
+  /**
+   * Put numbered pills under each answer, built from the citations that answer recorded.
+   *
+   * The runtime draws the chat and is the spec's, unchanged, so this watches the message
+   * list instead of asking it to render anything. The citation list stays the full record.
+   */
+  startCitationPills() {
+    if (this.pills) {
+      return;
+    }
+    const container = document.querySelector('[data-ns-slot="chat"]');
+    if (!container) {
+      return;
+    }
+    this.pills = new CitationPills({
+      container: container,
+      citationsOf: () => this.citations,
+      pageTextOf: (citation) => {
+        const doc = this.slot(citation.document);
+        const page = doc && doc.page(citation.page);
+        return page ? page.text : "";
+      },
+      onPick: (citation) => this.openPage(citation.document, citation.page, citation.quote),
+    }).start();
   }
 
   /**
