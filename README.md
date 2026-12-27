@@ -179,7 +179,9 @@ This is the whole contract. A caller needs no key from this site and no account.
    for the same contract in machine-readable form. Full details, including what the answer
    may not contain, are in [docs/for-agents.md](docs/for-agents.md).
 
-`peer/` is a working caller: build its network and open `/peer/` after pasting a key.
+`peer/` is a working caller: open `/peer/` after pasting a key, ask "Ask Paper Agent what
+the cancellation terms are, and give me the page", allow the consent card, and the desk
+answers with page 1 of the agreement and the quote it got from this network.
 
 ## Conformance
 
@@ -200,9 +202,12 @@ irreversible `forget_document`, and the visitor's key goes only to the model rou
 
 Works end to end: PDF and text reading in the browser; the page-by-page index and search;
 candidate facts with pages; the two-agent network answering with page and quote; recording
-a confirmed fact; forgetting the document behind a confirmation dialog; the callable side
-(`get_capabilities`, `analyse_text` over the bridge) and a second site that calls it; the
-BYO-key settings for any OpenAI-compatible provider.
+a confirmed fact; forgetting the document behind a confirmation dialog; the BYO-key
+settings for any OpenAI-compatible provider.
+
+The callable side is verified end to end: the school desk in `peer/` reads its own fee
+agreement, the consent card names `zouhirmahjoubi.github.io` with a token estimate, and
+after Allow this network answers with the cancellation terms, page 1 and the quote.
 
 Honest limits:
 
