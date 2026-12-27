@@ -66,7 +66,8 @@ export class CitationPills {
     this.citationsOf = citationsOf;
     this.pageTextOf = pageTextOf;
     this.onPick = onPick;
-    this.turnStart = 0;
+    this.attached = 0;
+    this.awaiting = false;
     this.watched = new WeakSet();
     this.observer = null;
     this.timers = new Map();
@@ -76,6 +77,11 @@ export class CitationPills {
   start() {
     if (this.observer || !this.container) {
       return this;
+    }
+    // Messages already on screen when the page starts are not answers to a question just
+    // asked, so they are marked as seen and never get a row of their own.
+    for (const bubble of this.container.querySelectorAll(".ns-msg.bot")) {
+      this.watched.add(bubble);
     }
     this.observer = new MutationObserver((records) => this.onMutations(records));
     this.observer.observe(this.container, { childList: true, subtree: true, characterData: true });
@@ -98,21 +104,31 @@ export class CitationPills {
   /** Notice new answers, and restart the settle timer for the one being written. */
   onMutations(records) {
     for (const record of records) {
-      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-      const bubble = target && target.closest ? target.closest(".ns-msg.bot") : null;
-      if (!bubble || this.isWidget(bubble)) {
-        continue;
+      // An answer arrives as a new node, and then changes as its text streams in. Both
+      // show up here, so each record is checked for the bubble it belongs to.
+      const candidates = [];
+      const target = record.target && record.target.nodeType === 1 ? record.target : record.target && record.target.parentElement;
+      if (target && target.closest) {
+        candidates.push(target.closest(".ns-msg.bot"));
       }
-      if (!this.watched.has(bubble)) {
-        this.watched.add(bubble);
-        // A new answer starts here: everything recorded from now on belongs to it.
-        this.turnStart = this.citationsOf().length;
-        const row = bubble.querySelector(".ns-cite-pills");
-        if (row) {
-          row.remove();
+      for (const node of record.addedNodes || []) {
+        if (node.nodeType !== 1) {
+          continue;
         }
+        // A visitor's question starts a turn: the next answer is the one that may take
+        // the citations recorded from here on.
+        if (node.matches && node.matches(".ns-msg.user")) {
+          this.awaiting = true;
+        }
+        candidates.push(node.matches && node.matches(".ns-msg.bot") ? node : node.querySelector && node.querySelector(".ns-msg.bot"));
       }
-      this.settle(bubble);
+      for (const bubble of candidates) {
+        if (!bubble || this.isWidget(bubble) || !bubble.isConnected) {
+          continue;
+        }
+        this.watched.add(bubble);
+        this.settle(bubble);
+      }
     }
   }
 
@@ -141,10 +157,20 @@ export class CitationPills {
     if (bubble.querySelector(".ns-cite-pills")) {
       return;
     }
-    const citations = this.citationsOf().slice(this.turnStart);
+    // Only the newest answer takes the citations that are waiting: an older bubble that
+    // happens to finish settling late must not take them.
+    const bubbles = [...this.container.querySelectorAll(".ns-msg.bot")].filter((one) => !this.isWidget(one));
+    if (!this.awaiting || bubbles[bubbles.length - 1] !== bubble) {
+      return;
+    }
+    // The agents record a citation while they work, before the answer is drawn, so the
+    // pills are the citations recorded since the last answer was given one.
+    const citations = this.citationsOf().slice(this.attached);
     if (!citations.length) {
       return;
     }
+    this.attached = this.citationsOf().length;
+    this.awaiting = false;
     const row = document.createElement("div");
     row.className = "ns-cite-pills";
     const label = document.createElement("span");
