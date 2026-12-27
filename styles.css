@@ -201,6 +201,40 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 48px; }
 .second { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .second-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .hint-inline { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.citations { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.citation-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.citation {
+  display: grid;
+  grid-template-columns: 46px 58px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 9px;
+  background: #f4f9f6;
+  font: inherit;
+  cursor: pointer;
+}
+.citation:hover { background: #eaf3ee; }
+.citation-doc { font: 600 0.72rem/1 var(--mono); color: var(--accent-dark); text-transform: uppercase; }
+.citation-page { font: 600 0.72rem/1 var(--mono); color: var(--muted); }
+.citation-quote { font-size: 0.82rem; color: #33312b; overflow-wrap: anywhere; }
+
+.page-view { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fffef9; }
+.page-view-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.page-view-text {
+  margin: 8px 0 0;
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: 0.82rem/1.55 var(--mono);
+  color: #33312b;
+}
+.page-view-text mark { background: #ffe9a8; color: inherit; padding: 1px 0; border-radius: 3px; }
+
 .compare { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .compare thead th { font: 600 0.72rem/1 var(--sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
 .compare td { font-size: 0.8rem; }

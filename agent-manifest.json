@@ -79,6 +79,7 @@
       "extract_facts",
       "compare_documents",
       "record_fact",
+      "record_citation",
       "forget_document",
       "get_capabilities",
       "analyse_text"

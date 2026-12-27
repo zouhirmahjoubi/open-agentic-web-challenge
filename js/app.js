@@ -29,10 +29,9 @@ export const PAGE_FACTS = {
   answerContract: {
     answer: "the answer in one or two sentences",
     value: "the single value asked for, or null",
-    page: "the page number the value is on, or null",
-    quote: "the words on that page, copied exactly, or null",
     not_found: "true when the document does not state it",
     confidence: "high, medium or low",
+    citations: "an array of {document, page, quote}: one entry per fact, the page it is on and the words copied from it",
   },
 };
 
@@ -48,6 +47,7 @@ export class DocumentPage {
     this.facts = [];
     this.version = 0;
     this.ocrPages = [];
+    this.citations = [];
     this.status = "";
     this.busy = false;
   }
@@ -240,6 +240,7 @@ export class DocumentPage {
   setDocument(index, slot = "A") {
     if (slot === "B") {
       this.other = index;
+      this.citations = this.citations.filter((one) => one.document !== "B");
       this.otherCandidates = DocFacts.find(index);
       this.otherOcrPages = this.ocrPages;
       this.version += 1;
@@ -247,6 +248,7 @@ export class DocumentPage {
     }
     this.doc = index;
     this.facts = [];
+    this.citations = [];
     this.ocrPages = [];
     this.candidates = DocFacts.find(index);
     this.version += 1;
@@ -305,6 +307,7 @@ export class DocumentPage {
       document: this.summary("A"),
       secondDocument: this.summary("B"),
       confirmedFacts: this.facts.map((fact) => ({ ...fact })),
+      citations: this.citations.map((one) => ({ ...one })),
       candidates: this.candidates ? this.candidates.fields.length : 0,
       pageFacts: PAGE_FACTS,
       version: this.version,
@@ -442,8 +445,15 @@ export class DocumentPage {
     if (!checked.ok) {
       return checked;
     }
+    if (args && args.quote) {
+      const quoted = this.checkQuote({ document: args.document, page: args.page, quote: args.quote });
+      if (!quoted.ok) {
+        return quoted;
+      }
+      checked.quote = quoted.quote;
+    }
     const existing = this.facts.findIndex((fact) => fact.name.toLowerCase() === checked.name.toLowerCase());
-    const fact = { name: checked.name, value: checked.value, page: checked.page, slot: checked.slot, confirmed: true };
+    const fact = { name: checked.name, value: checked.value, page: checked.page, slot: checked.slot, quote: checked.quote || null, confirmed: true };
     if (existing === -1) {
       this.facts.push(fact);
     } else {
@@ -482,6 +492,120 @@ export class DocumentPage {
     this.status = `Forgot ${forgotten.name}. Its text is gone from this tab.`;
     this.render();
     return { ok: true, forgotten: forgotten, note: "That document's text and its facts are gone from this tab. To ask about it again, drop the file again." };
+  }
+
+  /**
+   * Check that a quote really is on a page, word for word, and say where it is when it is
+   * not. This is the product's promise in code: no citation reaches the page unless the
+   * document holds it.
+   *
+   * @param {object} args The citation.
+   * @param {string} args.document "A" or "B".
+   * @param {number} args.page The page the quote is claimed to be on.
+   * @param {string} args.quote The words, copied from the page.
+   * @return {object} ok with the page and the exact quote, or a reason and a suggestion.
+   */
+  checkQuote({ document = "A", page, quote } = {}) {
+    const slot = String(document || "A").toUpperCase() === "B" ? "B" : "A";
+    const doc = this.slot(slot);
+    if (!doc) {
+      return { ok: false, reason: `No document is loaded in slot ${slot}, so there is nothing to quote.` };
+    }
+    const claimed = Number(page);
+    if (!doc.page(claimed)) {
+      return { ok: false, reason: `Document ${slot} has ${doc.pageCount} page(s), so there is no page ${claimed}.` };
+    }
+    const text = String(quote || "").trim();
+    if (DocumentPage.normalizeQuote(text).length < 8) {
+      return { ok: false, reason: "That quote is too short to prove anything. Copy a full phrase from the page, at least a few words." };
+    }
+    // A quote with an ellipsis is checked part by part, in order, on the same page.
+    const parts = text.split(/\s*(?:…|\.\.\.)\s*/).map(DocumentPage.normalizeQuote).filter((part) => part.length >= 4);
+    if (parts.length > 1) {
+      const pageText = DocumentPage.normalizeQuote(doc.page(claimed).text);
+      let at = 0;
+      let missing = null;
+      for (const part of parts) {
+        const found = pageText.indexOf(part, at);
+        if (found === -1) {
+          missing = part;
+          break;
+        }
+        at = found + part.length;
+      }
+      if (!missing) {
+        return { ok: true, document: slot, page: claimed, quote: text };
+      }
+    }
+    const wanted = DocumentPage.normalizeQuote(text);
+    const onPage = DocumentPage.normalizeQuote(doc.page(claimed).text).includes(wanted);
+    if (onPage) {
+      return { ok: true, document: slot, page: claimed, quote: text };
+    }
+    for (const other of doc.pages) {
+      if (other.number !== claimed && DocumentPage.normalizeQuote(other.text).includes(wanted)) {
+        return {
+          ok: false,
+          reason: `That quote is on page ${other.number} of document ${slot}, not page ${claimed}.`,
+          suggestion: { page: other.number, quote: text },
+        };
+      }
+    }
+    const words = DocIndex.words(text).slice(0, 6).join(" ");
+    const near = words ? doc.search(words, { limit: 2 }) : [];
+    return {
+      ok: false,
+      reason: "That quote is not in the document word for word. Copy the line exactly as the page writes it, or cite the page without a quote.",
+      suggestion: near.length ? { page: near[0].page, passage: near[0].snippet } : null,
+    };
+  }
+
+  /**
+   * Record one citation for a fact the agent is about to report. The quote is checked
+   * against the document first; a citation the document does not hold is refused.
+   *
+   * @param {object} args The citation.
+   * @return {object} The recorded citation, or the reason it was refused.
+   */
+  recordCitation(args = {}) {
+    const checked = this.checkQuote(args);
+    if (!checked.ok) {
+      return checked;
+    }
+    const name = this.slot(checked.document).name;
+    const existing = this.citations.findIndex((one) => one.document === checked.document
+      && one.page === checked.page
+      && DocumentPage.normalizeQuote(one.quote) === DocumentPage.normalizeQuote(checked.quote));
+    const citation = {
+      document: checked.document,
+      name: name,
+      page: checked.page,
+      quote: checked.quote,
+      verified: true,
+    };
+    if (existing === -1) {
+      this.citations.push(citation);
+    } else {
+      this.citations[existing] = citation;
+    }
+    this.version += 1;
+    this.status = `Citation recorded: document ${checked.document}, page ${checked.page}.`;
+    this.render();
+    return { ok: true, citation: citation, count: this.citations.length };
+  }
+
+  /**
+   * Compare two quotes the way the checker does: case and spacing do not count, words do.
+   *
+   * @param {string} text A quote.
+   * @return {string} The text to compare.
+   */
+  static normalizeQuote(text) {
+    return String(text || "")
+      .toLowerCase()
+      .replace(/[\u2018\u2019\u201c\u201d]/g, (mark) => (mark === "\u2018" || mark === "\u2019" ? "'" : '"'))
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   /**
@@ -643,6 +767,8 @@ export class DocumentPage {
       forgetB.hidden = !this.other;
     }
     this.renderFacts();
+    this.renderCitations();
+    this.renderPageView();
     this.renderCompare();
     this.renderPages();
     const status = at("doc-status");
@@ -689,6 +815,131 @@ export class DocumentPage {
     if (none) {
       none.hidden = rows.length > 0;
     }
+  }
+
+  /**
+   * Show the citations the agents recorded, each with its document, page and quote.
+   */
+  renderCitations() {
+    const section = document.getElementById("citations");
+    if (!section) {
+      return;
+    }
+    section.hidden = this.citations.length === 0;
+    const list = document.getElementById("citation-list");
+    list.textContent = "";
+    for (const citation of this.citations) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "citation";
+      button.dataset.page = String(citation.page);
+      button.dataset.document = citation.document;
+      const doc = document.createElement("span");
+      doc.className = "citation-doc";
+      doc.textContent = citation.document;
+      const page = document.createElement("span");
+      page.className = "citation-page";
+      page.textContent = `p. ${citation.page}`;
+      const quote = document.createElement("span");
+      quote.className = "citation-quote";
+      quote.textContent = `“${citation.quote}”`;
+      button.append(doc, page, quote);
+      button.addEventListener("click", () => this.openPage(citation.document, citation.page, citation.quote));
+      item.append(button);
+      list.append(item);
+    }
+    const count = document.getElementById("citation-count");
+    if (count) {
+      count.textContent = String(this.citations.length);
+    }
+  }
+
+  /**
+   * Open one page of one document, with the quote highlighted.
+   *
+   * @param {string} document "A" or "B".
+   * @param {number} page The page number.
+   * @param {string} quote The words to highlight.
+   */
+  openPage(document, page, quote) {
+    const doc = this.slot(document);
+    if (!doc) {
+      return;
+    }
+    this.viewing = { document: document, page: page, quote: quote };
+    this.render();
+    if (typeof document !== "undefined") {
+      const view = globalThis.document.getElementById("page-view");
+      if (view) {
+        view.scrollIntoView({ block: "center" });
+      }
+    }
+  }
+
+  /**
+   * Show the page a citation points at, with the quote marked.
+   */
+  renderPageView() {
+    const section = document.getElementById("page-view");
+    if (!section) {
+      return;
+    }
+    const view = this.viewing;
+    const doc = view ? this.slot(view.document) : null;
+    const page = doc && view ? doc.page(view.page) : null;
+    section.hidden = !page;
+    if (!page) {
+      return;
+    }
+    const title = document.getElementById("page-view-title");
+    if (title) {
+      title.textContent = `Document ${view.document} · page ${page.number} of ${doc.pageCount}`;
+    }
+    const body = document.getElementById("page-view-text");
+    body.textContent = "";
+    for (const piece of DocumentPage.highlight(page.text, view.quote || "")) {
+      if (piece.mark) {
+        const mark = document.createElement("mark");
+        mark.textContent = piece.mark;
+        body.append(mark);
+      } else {
+        body.append(document.createTextNode(piece.text));
+      }
+    }
+  }
+
+  /**
+   * Split a page's text around a quote, so the quote can be marked. Whitespace and case do
+   * not have to match; an ellipsis joins two parts of the same page.
+   *
+   * @param {string} text The page's text.
+   * @param {string} quote The quote to mark.
+   * @return {object[]} Pieces, each with text or mark.
+   */
+  static highlight(text, quote) {
+    const parts = String(quote || "").split(/\s*(?:…|\.\.\.)\s*/).map((part) => part.trim()).filter((part) => part.length >= 4);
+    if (!parts.length) {
+      return [{ text: text }];
+    }
+    const pieces = [];
+    let rest = text;
+    for (const part of parts) {
+      const words = part.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      let match = null;
+      try {
+        match = new RegExp(words.join("\\s+"), "i").exec(rest);
+      } catch {
+        match = null;
+      }
+      if (!match) {
+        continue;
+      }
+      pieces.push({ text: rest.slice(0, match.index) }, { mark: match[0] });
+      rest = rest.slice(match.index + match[0].length);
+    }
+    pieces.push({ text: rest });
+    return pieces;
   }
 
   /**
@@ -827,6 +1078,13 @@ export class DocumentPage {
     }
     for (const button of document.querySelectorAll("[data-sample-b]")) {
       button.addEventListener("click", () => this.loadSample(button.dataset.sampleB, "B"));
+    }
+    const closeView = document.getElementById("page-view-close");
+    if (closeView) {
+      closeView.addEventListener("click", () => {
+        this.viewing = null;
+        this.render();
+      });
     }
     const forgetB = document.getElementById("second-forget");
     if (forgetB) {

@@ -86,6 +86,12 @@
         </table>
         <p class="empty" id="facts-empty">No facts yet. Load a document, then ask the assistant what it says.</p>
 
+        <section class="citations" id="citations" hidden>
+          <h3 class="subhead">Citations <span class="count" id="citation-count"></span></h3>
+          <p class="hint">Every fact the agents report is cited here, as data: document, page and the words copied from it. The page checks each quote against the document and refuses one it cannot find.</p>
+          <ol class="citation-list" id="citation-list"></ol>
+        </section>
+
         <section class="compare" id="compare" hidden>
           <h3 class="subhead">Differences <span class="count" id="compare-count"></span></h3>
           <p class="hint">Found by the page, field by field, with both pages. The agents explain them.</p>
@@ -95,6 +101,14 @@
             <tbody id="compare-body"></tbody>
           </table>
           <p class="empty" id="compare-empty" hidden>Nothing differs between the two documents' candidate facts.</p>
+        </section>
+
+        <section class="page-view" id="page-view" hidden>
+          <div class="page-view-head">
+            <h3 class="subhead" id="page-view-title">Page</h3>
+            <button type="button" class="chip chip-quiet" id="page-view-close">Close</button>
+          </div>
+          <pre class="page-view-text" id="page-view-text"></pre>
         </section>
 
         <h3 class="subhead">Pages</h3>

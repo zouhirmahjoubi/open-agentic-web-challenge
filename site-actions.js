@@ -25,6 +25,7 @@ class SiteActions {
     actions.register(SiteActions.readPageAction());
     actions.register(SiteActions.extractFactsAction());
     actions.register(SiteActions.recordFactAction());
+    actions.register(SiteActions.recordCitationAction());
     actions.register(SiteActions.forgetDocumentAction());
     actions.register(SiteActions.compareAction());
     actions.register(SiteActions.capabilitiesAction());
@@ -250,6 +251,54 @@ class SiteActions {
    */
   static recordFact(args) {
     return App.page.recordFact(args);
+  }
+
+  /**
+   * Record a citation.
+   *
+   * @return {object} The action definition.
+   */
+  static recordCitationAction() {
+    return {
+      name: "record_citation",
+      description: "Record one citation for a fact you are about to report: the document, the page and the quote copied word for word from that page. The page checks the quote against the document first and refuses it when the words are not there, so record your citations before you answer. An answer whose citation was refused is not shown: correct it, or say the document does not state it.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["page", "quote"],
+        properties: {
+          page: {
+            type: "integer",
+            minimum: 1,
+            maximum: 120,
+            description: "The page the quote is on, counted from 1.",
+          },
+          quote: {
+            type: "string",
+            minLength: 8,
+            maxLength: 300,
+            description: "The words, copied exactly from that page. An ellipsis (...) joins two parts of one page.",
+          },
+          document: {
+            type: "string",
+            enum: ["A", "B"],
+            description: "Which document: A for the first, B for the second. Default A.",
+          },
+        },
+      },
+      execute: SiteActions.recordCitation,
+    };
+  }
+
+  /**
+   * Record one citation, after the page has checked it.
+   *
+   * @param {object} args The citation.
+   * @return {object} The citation, or the reason it was refused.
+   */
+  static recordCitation(args) {
+    return App.page.recordCitation(args);
   }
 
   /**
