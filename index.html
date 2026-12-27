@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paper Agent — any document becomes an agent other agents can talk to</title>
+  <meta name="description" content="Drop a PDF and talk to it: totals, dates, parties, line items and terms, each with the page it came from. Other agentic websites can call the same network and get a structured answer.">
+  <link rel="agent-manifest" href="agent-manifest.json">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5f4e'/%3E%3Cpath d='M9 8h10l5 5v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z' fill='%23f7f4ed'/%3E%3Cpath d='M19 8v5h5' fill='none' stroke='%231f5f4e' stroke-width='1.6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="lib/pdfjs/pdf.min.js" defer></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="#1f5f4e"/><path d="M9 8h10l5 5v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="#f7f4ed"/><path d="M19 8v5h5" fill="none" stroke="#1f5f4e" stroke-width="1.6"/></svg>
+      </span>
+      <span class="brand-name">Paper Agent</span>
+    </a>
+    <nav class="topnav" aria-label="Sections">
+      <a href="#document">The document</a>
+      <a href="#assistant">Ask it</a>
+      <a href="#for-agents">For agents</a>
+      <a href="https://github.com/zouhirmahjoubi/open-agentic-web-challenge">Source</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Open Agentic Web Challenge</p>
+      <h1>Any document becomes an agent<br>other agents can talk to.</h1>
+      <p class="lede">Drop an invoice, a contract, a ticket or a receipt. The site reads it in your browser, then a network of agents answers questions about it — the total, the dates, the parties, the cancellation terms — and gives the page each answer came from. Another agentic website can call the same network and get the same answer as structured JSON, with no human in the loop.</p>
+      <ul class="hero-points">
+        <li><strong>Nothing is uploaded.</strong> The file is read in this tab; the site has no server that could store it.</li>
+        <li><strong>You bring the key.</strong> The host pays for no model calls.</li>
+        <li><strong>Callable.</strong> One URL, one consent card, one JSON contract.</li>
+      </ul>
+    </section>
+
+    <div class="workspace">
+      <section class="panel" id="document" aria-labelledby="document-heading">
+        <div class="panel-head">
+          <h2 id="document-heading">The document</h2>
+          <span class="badge" id="doc-badge" hidden>Sample</span>
+        </div>
+
+        <div class="drop" id="doc-drop">
+          <input type="file" id="doc-file" accept=".pdf,.txt,.md,application/pdf,text/plain" class="visually-hidden">
+          <p class="drop-title"><label for="doc-file" class="drop-label">Drop a PDF here</label> or <span class="drop-or">choose a file</span></p>
+          <p class="drop-note">PDF, .txt or .md, up to 25 MB and 120 pages. Read in this tab, never uploaded.</p>
+        </div>
+
+        <div class="doc-summary">
+          <p class="doc-name" id="doc-name">No document yet</p>
+          <p class="doc-meta" id="doc-meta">Drop a PDF, or load a sample below.</p>
+        </div>
+
+        <div class="samples">
+          <span class="samples-label">Try a sample</span>
+          <button type="button" class="chip" data-sample="invoice">Invoice</button>
+          <button type="button" class="chip" data-sample="contract">Contract</button>
+          <button type="button" class="chip" data-sample="ticket">Travel ticket</button>
+          <button type="button" class="chip chip-quiet" id="doc-forget">Forget</button>
+        </div>
+
+        <h3 class="subhead">Facts <span class="count" id="facts-count"></span></h3>
+        <p class="hint">Found by the page's reader, then checked by the agents. A fact the agents confirm with you is marked and shown first.</p>
+        <table class="facts">
+          <caption class="visually-hidden">Candidate and confirmed facts, with the page each one is on</caption>
+          <tbody id="facts-body"></tbody>
+        </table>
+        <p class="empty" id="facts-empty">No facts yet. Load a document, then ask the assistant what it says.</p>
+
+        <h3 class="subhead">Pages</h3>
+        <ol class="pages" id="pages-list"></ol>
+
+        <p class="status" id="doc-status" role="status"></p>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <div class="panel-head">
+          <h2 id="assistant-heading">Ask the document</h2>
+        </div>
+        <p class="assistant-lede">The agents read this page's document with their own tools and cite the page they used. Choose your own model and key below: nothing is sent anywhere else.</p>
+        <p class="assistant-note">Your messages and the page data the agents read go to the LLM provider you choose. The document itself is never uploaded to this site; it is read in this tab. You confirm anything that cannot be undone before it happens.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load and the page still works.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="explain" id="how">
+      <h2>What happens when you drop a file</h2>
+      <ol class="steps">
+        <li><strong>The page reads it.</strong> A PDF's text is taken page by page in your browser. Text files are read as they are. Page markers such as <code>--- page 2 ---</code> are kept, so every fact can point at a page.</li>
+        <li><strong>The reader finds candidates.</strong> Amounts, dates, parties, the document's identifier, line items and sentences that state terms, each with the page and the line it came from.</li>
+        <li><strong>The agents check them.</strong> The assistant searches the document, reads the page, and answers with a quote and a page number. The extraction agent returns the whole sheet. A value the document does not state is reported as missing, never guessed.</li>
+        <li><strong>Another site can ask too.</strong> A partner's agent sends the document's text and its question; this network answers with the same structure, and the page it came from.</li>
+      </ol>
+    </section>
+
+    <section class="explain" id="for-agents">
+      <h2>For another agentic website</h2>
+      <p>This site publishes an agent network at <code>paper_agent</code>, in the folder that holds its <code>agent-manifest.json</code>. A caller lists that URL in its agent's tools and this origin in <code>allowed_peers</code>; its visitor sees one consent card, and then the network runs in that visitor's browser on that visitor's key.</p>
+      <div class="code-block">
+        <p class="code-label">The network URL</p>
+        <pre><code>https://zouhirmahjoubi.github.io/open-agentic-web-challenge/paper_agent</code></pre>
+      </div>
+      <div class="code-block">
+        <p class="code-label">What the caller's agent sends, and what it gets back</p>
+        <pre><code>request: "Return a JSON answer. Document text: &lt;the text&gt;. Question: what is the total and when is it due?"</code></pre>
+        <pre><code>{"answer": "The total is 1 728,00 EUR, due on 15/02/2027.",
+ "value": "1 728,00 EUR",
+ "page": 1,
+ "quote": "Total ......... 1 728,00 EUR",
+ "not_found": false,
+ "confidence": "high"}</code></pre>
+      </div>
+      <p class="hint">The site keeps no copy of any document, so a caller always sends the text in the call itself. The full contract is in the network's <code>get_capabilities</code> read, and in <a href="docs/for-agents.md">docs/for-agents.md</a>.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Paper Agent · built for the <a href="https://cognizant-agenticweb.devpost.com/">Cognizant Open Agentic Web Challenge</a> · MIT licence · <a href="https://github.com/zouhirmahjoubi/open-agentic-web-challenge">source</a></p>
+    <p class="hint">Conforms to the <a href="https://github.com/cognizant-ai-labs/agentic-web/blob/main/docs/worldwide_agentic_web_mvp_spec.md">Minimum Viable Specification</a> (MVP Profile 0.2/0.3). The agent network, including its instructions, is public by design.</p>
+  </footer>
+
+  <script type="module">
+    import { App } from "./js/app.js";
+    if (globalThis.pdfjsLib) {
+      globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = "./lib/pdfjs/pdf.worker.min.js";
+    }
+    App.page.start();
+  </script>
+</body>
+</html>
