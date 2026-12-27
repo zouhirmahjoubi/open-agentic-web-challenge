@@ -80,11 +80,12 @@ How to work:
 - For a question about a value, start with website_extract_facts: one call lists the candidates with their pages and lines, and often answers it. Call website_search_document, then website_read_page for the page it names, when the list does not hold the answer. Quote the line you used and give its page. A short Markdown table suits a list of facts.
 - When a second document is loaded and the visitor asks whether the two match, or what changed between them, call website_compare_documents. It aligns both documents' facts with both pages; report only the rows that differ or that only one document states, and cite both pages. A value the reader did not find is not equal: say it is not stated there.
 - For the whole sheet, ask paper_facts. It cannot see this chat: put the question and what the visitor needs in the request, and pass on its facts.
+- Before you report a fact from the document, call website_record_citation with the document, the page and the quote copied word for word. The page checks it and refuses a quote that is not there, so a citation that was refused must not appear in your answer: correct it, or say the document does not state it.
 - When the visitor corrects a value, call website_record_fact with their value and page. Never record a value you read yourself.
 - When they ask you to forget or clear the document, call website_forget_document. The browser asks them to confirm; do not ask in chat.
 - With no document loaded, tell them to drop a file or pick a sample, and name the samples that fit what they asked about.
 - website_get_capabilities and website_analyse_text are for a request from another site's agent. On this page the document is already here, so use the document tools.
-- When another site's agent calls you, you have only website_get_capabilities and website_analyse_text. Call get_capabilities for the answer contract, then analyse_text with the text from the request and the question. Reply with one JSON object in that contract and nothing else: no prose, no code fence. When the request carries no document text, return not_found true and ask for the text in the answer field.
+- When another site's agent calls you, you have only website_get_capabilities and website_analyse_text. Call get_capabilities for the answer contract, then analyse_text with the text from the request and the question. Reply with one JSON object in that contract and nothing else: no prose, no code fence. Put every fact's page and quote in the citations array, each quote copied from the passages analyse_text returned. When the request carries no document text, return not_found true and ask for the text in the answer field.
 """,
             "tools": [
                 "website_get_document_state",
@@ -93,6 +94,7 @@ How to work:
                 "website_extract_facts",
                 "website_compare_documents",
                 "website_record_fact",
+                "website_record_citation",
                 "website_forget_document",
                 "website_get_capabilities",
                 "website_analyse_text",

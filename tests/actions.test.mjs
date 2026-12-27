@@ -15,7 +15,7 @@ function siteActions() {
 
 const actions = siteActions();
 
-test("the page registers the nine actions the manifest lists", () => {
+test("the page registers the ten actions the manifest lists", () => {
   assert.deepEqual([...actions.keys()].sort(), [
     "analyse_text",
     "compare_documents",
@@ -24,6 +24,7 @@ test("the page registers the nine actions the manifest lists", () => {
     "get_capabilities",
     "get_document_state",
     "read_page",
+    "record_citation",
     "record_fact",
     "search_document",
   ]);
@@ -41,6 +42,7 @@ test("each action says whether it reads, writes or cannot be undone", () => {
     extract_facts: "read",
     compare_documents: "read",
     record_fact: "write",
+    record_citation: "write",
     forget_document: "irreversible",
     get_capabilities: "read",
     analyse_text: "read",
@@ -185,10 +187,60 @@ test("each document is read and searched on its own", () => {
   assert.ok(factsB.fields.some((field) => field.name === "total" && field.value.includes("500")));
 });
 
+test("a citation is refused when the document does not hold the quote", () => {
+  App.page.loadSample("invoice", "A");
+  const wrong = actions.get("record_citation").execute({ page: 1, quote: "the buyer may cancel within thirty days" });
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.reason, /not in the document word for word/);
+  assert.equal(App.page.readState().citations.length, 0);
+});
+
+test("a citation with the wrong page is refused and told the right page", () => {
+  App.page.loadSample("invoice", "A");
+  const moved = actions.get("record_citation").execute({ page: 1, quote: "Payment is due within 30 days of the invoice date." });
+  assert.equal(moved.ok, false);
+  assert.equal(moved.suggestion.page, 2);
+  assert.match(moved.reason, /page 2/);
+});
+
+test("a citation that the page holds is recorded as data", () => {
+  App.page.loadSample("invoice", "A");
+  const good = actions.get("record_citation").execute({ page: 1, quote: "Total ......... 1 728,00 EUR" });
+  assert.equal(good.ok, true);
+  assert.equal(good.citation.page, 1);
+  assert.equal(good.citation.document, "A");
+  assert.equal(good.citation.verified, true);
+  const state = actions.get("get_document_state").execute({});
+  assert.equal(state.citations.length, 1);
+  assert.equal(state.citations[0].quote, "Total ......... 1 728,00 EUR");
+});
+
+test("an ellipsis quote is checked part by part on the same page", () => {
+  App.page.loadSample("invoice", "A");
+  const joined = actions.get("record_citation").execute({ page: 1, quote: "Invoice No: INV-2027-0142 ... Due date: 15/02/2027" });
+  assert.equal(joined.ok, true);
+});
+
+test("a quote of a few words is refused as too short to prove anything", () => {
+  App.page.loadSample("invoice", "A");
+  const short = actions.get("record_citation").execute({ page: 1, quote: "Total" });
+  assert.equal(short.ok, false);
+  assert.match(short.reason, /too short/);
+});
+
+test("a recorded fact can carry its verified quote", () => {
+  App.page.loadSample("invoice", "A");
+  const refused = actions.get("record_fact").execute({ name: "total", value: "1 700,00", page: 1, quote: "Total ......... 1 700,00" });
+  assert.equal(refused.ok, false);
+  const recorded = actions.get("record_fact").execute({ name: "total", value: "1 728,00", page: 1, quote: "Total ......... 1 728,00 EUR" });
+  assert.equal(recorded.ok, true);
+  assert.equal(recorded.fact.quote, "Total ......... 1 728,00 EUR");
+});
+
 test("the capability read publishes the answer contract", () => {
   const catalog = actions.get("get_capabilities").execute({});
   assert.equal(catalog.network, "paper_agent");
   assert.deepEqual(Object.keys(catalog.answerContract), [
-    "answer", "value", "page", "quote", "not_found", "confidence",
+    "answer", "value", "not_found", "confidence", "citations",
   ]);
 });
