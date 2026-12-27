@@ -66,6 +66,18 @@
           <button type="button" class="chip chip-quiet" id="doc-forget">Forget</button>
         </div>
 
+        <div class="second">
+          <h3 class="subhead">Second document <span class="hint-inline">for comparing</span></h3>
+          <div class="second-row">
+            <input type="file" id="doc-file-b" accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,image/*" class="visually-hidden">
+            <label for="doc-file-b" class="chip">Add a second document</label>
+            <button type="button" class="chip" data-sample-b="contract">Use the contract sample</button>
+            <span class="doc-name" id="second-name">No second document</span>
+            <button type="button" class="chip chip-quiet" id="second-forget" hidden>Forget B</button>
+          </div>
+          <p class="hint">Ask "does this invoice match the contract?" or "what changed between the two?" The page aligns both documents' facts with both pages; the agents explain the differences.</p>
+        </div>
+
         <h3 class="subhead">Facts <span class="count" id="facts-count"></span></h3>
         <p class="hint">Found by the page's reader, then checked by the agents. A fact the agents confirm with you is marked and shown first.</p>
         <table class="facts">
@@ -73,6 +85,17 @@
           <tbody id="facts-body"></tbody>
         </table>
         <p class="empty" id="facts-empty">No facts yet. Load a document, then ask the assistant what it says.</p>
+
+        <section class="compare" id="compare" hidden>
+          <h3 class="subhead">Differences <span class="count" id="compare-count"></span></h3>
+          <p class="hint">Found by the page, field by field, with both pages. The agents explain them.</p>
+          <table class="facts">
+            <caption class="visually-hidden">Fields that differ between the two documents</caption>
+            <thead><tr><th scope="col">Field</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
+            <tbody id="compare-body"></tbody>
+          </table>
+          <p class="empty" id="compare-empty" hidden>Nothing differs between the two documents' candidate facts.</p>
+        </section>
 
         <h3 class="subhead">Pages</h3>
         <ol class="pages" id="pages-list"></ol>

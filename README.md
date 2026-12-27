@@ -48,6 +48,14 @@ terms?* The assistant answers with the page and a quote, and says plainly when t
 document does not state something. The visitor can correct a value (the agent records it
 with `record_fact`), and can forget the document (the browser asks before it is wiped).
 
+**Document against document.** A second slot takes another document, and the page aligns
+both documents' candidate facts field by field — each amount, date, party, identifier,
+line item and term, with the page it is on in each document, and whether the two differ.
+`compare_documents` hands that alignment to the agents, which explain the differences and
+cite both pages: *does this invoice match the purchase order?*, *what changed between these
+two versions of the contract?* A field only one document states is marked as such, never
+treated as equal. The page does the alignment; the model never invents a diff.
+
 **From another agentic website.** A caller lists the network URL in its agent's tools and
 this origin in its `allowed_peers`. Its visitor sees one consent card, then this network
 runs in *that* visitor's browser on *that* visitor's key, and the calling agent sends the
@@ -82,10 +90,10 @@ The agent network is two agents:
 
 | Agent | Job | Tools |
 | --- | --- | --- |
-| `paper_assistant` (front) | answers the visitor, and answers a calling agent in JSON | all eight site actions, plus `paper_facts` |
+| `paper_assistant` (front) | answers the visitor, compares two documents, and answers a calling agent in JSON | all nine site actions, plus `paper_facts` |
 | `paper_facts` | returns the whole fact sheet, one fact per line, with page and quote | the four document reads |
 
-The eight site actions, which the runtime offers to the model as `website_*` tools:
+The nine site actions, which the runtime offers to the model as `website_*` tools:
 
 | Action | Effect | What it does |
 | --- | --- | --- |
@@ -93,6 +101,7 @@ The eight site actions, which the runtime offers to the model as `website_*` too
 | `search_document` | read | the pages holding the words a fact would be written with, with a passage each |
 | `read_page` | read | one page's text |
 | `extract_facts` | read | the candidate facts, each with its page and the line it came from |
+| `compare_documents` | read | both documents' facts aligned, with both pages and what differs |
 | `record_fact` | write | records a fact the visitor confirmed |
 | `forget_document` | irreversible | wipes the document and its facts; the browser asks first |
 | `get_capabilities` | read | what the network offers a caller, and the shape of its answers |
@@ -252,7 +261,10 @@ Honest limits:
 - **OCR reads print, not handwriting.** Measured below; the page shows each OCR page's
   confidence, and a page that reads badly says so.
 - **PDF, text and images only.** No Word or Excel.
-- **One document, one tab.** Nothing is kept between visits, by design.
+- **One tab.** Two documents at most, and nothing is kept between visits, by design.
+- **The comparison is field-level.** It aligns what the reader extracted; a clause that
+  changed wording without changing a field is found by the agents' own search, not by the
+  diff, and the README says so rather than pretending the diff is complete.
 - **Page numbers are the document's own.** For a PDF they are the PDF's pages, not the
   numbers printed on them; for text they come from the markers.
 - **The extractor is a first pass.** Its patterns cover the common shapes of invoices,

@@ -198,6 +198,15 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 48px; }
 .facts tr.confirmed td { background: #f2f8f4; }
 .facts tr.confirmed th::after { content: " ✓"; color: var(--accent); }
 
+.second { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.second-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.hint-inline { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.compare { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.compare thead th { font: 600 0.72rem/1 var(--sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
+.compare td { font-size: 0.8rem; }
+.compare td .page-ref { display: inline-block; margin-left: 6px; color: var(--muted); }
+.compare tr.diff td { background: #fdf3ec; }
+
 /* Pages */
 .pages { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .pages li {

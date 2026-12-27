@@ -42,6 +42,8 @@ export const PAGE_FACTS = {
 export class DocumentPage {
   constructor() {
     this.doc = null;
+    this.other = null;
+    this.otherCandidates = null;
     this.candidates = null;
     this.facts = [];
     this.version = 0;
@@ -56,13 +58,15 @@ export class DocumentPage {
    * @param {string} id The sample's id, such as "invoice".
    * @return {object} ok, or a reason.
    */
-  loadSample(id) {
+  loadSample(id, slot = "A") {
     const sample = sampleById(id);
     if (!sample) {
       return { ok: false, reason: `There is no sample called "${id}". The samples are: ${SAMPLES.map((one) => one.id).join(", ")}.` };
     }
-    this.setDocument(DocIndex.fromText(sample.text, { name: `Sample ${sample.label.toLowerCase()}`, kind: "sample", source: "sample" }));
-    this.status = `Loaded the sample ${sample.label.toLowerCase()}. Drop your own file to replace it.`;
+    this.setDocument(DocIndex.fromText(sample.text, { name: `Sample ${sample.label.toLowerCase()}`, kind: "sample", source: "sample" }), slot);
+    this.status = slot === "B"
+      ? `Loaded the sample ${sample.label.toLowerCase()} as the second document.`
+      : `Loaded the sample ${sample.label.toLowerCase()}. Drop your own file to replace it.`;
     this.render();
     return { ok: true, document: this.summary() };
   }
@@ -73,7 +77,7 @@ export class DocumentPage {
    * @param {File} file The file.
    * @return {Promise<object>} ok, or a reason.
    */
-  async loadFile(file) {
+  async loadFile(file, slot = "A") {
     if (!file) {
       return { ok: false, reason: "No file was given." };
     }
@@ -123,8 +127,10 @@ export class DocumentPage {
         this.render();
         return { ok: false, reason: `${name} has no text this site can read. A scanned PDF stores an image of each page, not its words.` };
       }
-      this.setDocument(index);
-      this.ocrPages = ocrPages;
+      this.setDocument(index, slot);
+      if (slot !== "B") {
+        this.ocrPages = ocrPages;
+      }
       this.status = `Loaded ${name}: ${index.pageCount} page${index.pageCount === 1 ? "" : "s"}, ${index.chars.toLocaleString("en")} characters.`
         + (ocrPages.length ? ` ${ocrPages.length} page${ocrPages.length === 1 ? "" : "s"} read with OCR (confidence ${Math.round(ocrPages.reduce((total, one) => total + one.confidence, 0) / ocrPages.length)}%).` : "");
       this.busy = false;
@@ -225,11 +231,20 @@ export class DocumentPage {
   }
 
   /**
-   * Put a new document in the page, and forget the facts that belonged to the old one.
+   * Put a new document in one of the page's two slots, and forget the facts that belonged
+   * to the old one.
    *
    * @param {DocIndex} index The document.
+   * @param {string} slot "A" for the first slot, "B" for the second.
    */
-  setDocument(index) {
+  setDocument(index, slot = "A") {
+    if (slot === "B") {
+      this.other = index;
+      this.otherCandidates = DocFacts.find(index);
+      this.otherOcrPages = this.ocrPages;
+      this.version += 1;
+      return;
+    }
     this.doc = index;
     this.facts = [];
     this.ocrPages = [];
@@ -238,22 +253,44 @@ export class DocumentPage {
   }
 
   /**
+   * One slot's document.
+   *
+   * @param {string} slot "A" or "B".
+   * @return {object|null} The document's index, or null when that slot is empty.
+   */
+  slot(slot) {
+    return String(slot || "A").toUpperCase() === "B" ? this.other : this.doc;
+  }
+
+  /**
+   * One slot's candidate facts.
+   *
+   * @param {string} slot "A" or "B".
+   * @return {object|null} The candidates, or null when that slot is empty.
+   */
+  slotCandidates(slot) {
+    return String(slot || "A").toUpperCase() === "B" ? this.otherCandidates : this.candidates;
+  }
+
+  /**
    * What is loaded, without its text.
    *
    * @return {object|null} The document's summary.
    */
-  summary() {
-    if (!this.doc) {
+  summary(slot = "A") {
+    const doc = this.slot(slot);
+    if (!doc) {
       return null;
     }
+    const ocr = String(slot).toUpperCase() === "B" ? this.otherOcrPages || [] : this.ocrPages;
     return {
-      name: this.doc.name,
-      kind: this.doc.kind,
-      source: this.doc.source,
-      pages: this.doc.pageCount,
-      chars: this.doc.chars,
-      ocrPages: this.ocrPages.map((one) => one.page),
-      opening: this.doc.pages[0] ? this.doc.pages[0].text.split("\n").slice(0, 4).join(" / ") : "",
+      name: doc.name,
+      kind: doc.kind,
+      source: doc.source,
+      pages: doc.pageCount,
+      chars: doc.chars,
+      ocrPages: ocr.map((one) => one.page),
+      opening: doc.pages[0] ? doc.pages[0].text.split("\n").slice(0, 4).join(" / ") : "",
     };
   }
 
@@ -265,7 +302,8 @@ export class DocumentPage {
   readState() {
     return {
       ok: true,
-      document: this.summary(),
+      document: this.summary("A"),
+      secondDocument: this.summary("B"),
       confirmedFacts: this.facts.map((fact) => ({ ...fact })),
       candidates: this.candidates ? this.candidates.fields.length : 0,
       pageFacts: PAGE_FACTS,
@@ -284,21 +322,24 @@ export class DocumentPage {
    * @param {number} [args.limit] How many matches at most.
    * @return {object} The matches, each with its page, snippet and the words that matched.
    */
-  search({ query, page = null, limit = 6 } = {}) {
+  search({ query, page = null, limit = 6, document = "A" } = {}) {
     const asked = String(query || "").trim();
     if (!asked) {
       return { ok: false, reason: "Give the words to look for, as the document would write them." };
     }
-    if (!this.doc) {
-      return { ok: true, document: null, query: asked, matches: [], note: "No document is loaded in this tab, so there is nothing to search." };
+    const slot = String(document || "A").toUpperCase() === "B" ? "B" : "A";
+    const doc = this.slot(slot);
+    if (!doc) {
+      return { ok: true, document: null, slot: slot, query: asked, matches: [], note: `No document is loaded in slot ${slot}, so there is nothing to search there.` };
     }
-    if (page !== null && page !== undefined && !this.doc.page(page)) {
-      return { ok: false, reason: `This document has ${this.doc.pageCount} page(s), so there is no page ${page}.` };
+    if (page !== null && page !== undefined && !doc.page(page)) {
+      return { ok: false, reason: `Document ${slot} has ${doc.pageCount} page(s), so there is no page ${page}.` };
     }
-    const matches = this.doc.search(asked, { page: page || null, limit: Number(limit) || 6 });
+    const matches = doc.search(asked, { page: page || null, limit: Number(limit) || 6 });
     return {
       ok: true,
-      document: this.doc.name,
+      document: doc.name,
+      slot: slot,
       query: asked,
       matches: matches,
       note: matches.length ? "Quote the words you rely on, and give the page." : "No page holds those words. Try the words the document itself would use, or read the pages one by one.",
@@ -313,22 +354,25 @@ export class DocumentPage {
    * @param {number} [args.maxChars] How much of the page to return.
    * @return {object} The page's text.
    */
-  readPage({ page, maxChars = 3000 } = {}) {
+  readPage({ page, maxChars = 3000, document = "A" } = {}) {
     const number = Number(page);
-    if (!this.doc) {
-      return { ok: false, reason: "No document is loaded in this tab." };
+    const slot = String(document || "A").toUpperCase() === "B" ? "B" : "A";
+    const doc = this.slot(slot);
+    if (!doc) {
+      return { ok: false, reason: `No document is loaded in slot ${slot}.` };
     }
-    const found = this.doc.page(number);
+    const found = doc.page(number);
     if (!found) {
-      return { ok: false, reason: `This document has ${this.doc.pageCount} page(s), so there is no page ${number}.` };
+      return { ok: false, reason: `Document ${slot} has ${doc.pageCount} page(s), so there is no page ${number}.` };
     }
     const limit = Math.max(200, Math.min(Number(maxChars) || 3000, 6000));
     const text = found.text.slice(0, limit);
     return {
       ok: true,
-      document: this.doc.name,
+      document: doc.name,
+      slot: slot,
       page: number,
-      pages: this.doc.pageCount,
+      pages: doc.pageCount,
       text: text,
       truncated: found.text.length > text.length,
       note: found.text.length > text.length ? `Page ${number} continues; read it again with a larger maxChars to see the rest.` : "The whole page is here.",
@@ -340,19 +384,23 @@ export class DocumentPage {
    *
    * @return {object} The candidates, grouped, with the pages they are on.
    */
-  extractFacts() {
-    if (!this.doc || !this.candidates) {
-      return { ok: false, reason: "No document is loaded in this tab, so there are no facts to extract." };
+  extractFacts({ document = "A" } = {}) {
+    const slot = String(document || "A").toUpperCase() === "B" ? "B" : "A";
+    const doc = this.slot(slot);
+    const candidates = this.slotCandidates(slot);
+    if (!doc || !candidates) {
+      return { ok: false, reason: `No document is loaded in slot ${slot}, so there are no facts to extract.` };
     }
     return {
       ok: true,
-      document: this.doc.name,
-      pages: this.doc.pageCount,
-      currency: this.candidates.currency,
-      fields: this.candidates.fields.map((field) => ({ ...field })),
-      lineItems: this.candidates.lineItems,
-      terms: this.candidates.terms,
-      missing: this.candidates.missing,
+      document: doc.name,
+      slot: slot,
+      pages: doc.pageCount,
+      currency: candidates.currency,
+      fields: candidates.fields.map((field) => ({ ...field })),
+      lineItems: candidates.lineItems,
+      terms: candidates.terms,
+      missing: candidates.missing,
       note: "These are candidates: the page's reader found them by their labels. Check each one against the text before you report it, and give its page.",
     };
   }
@@ -363,9 +411,11 @@ export class DocumentPage {
    * @param {object} args The fact.
    * @return {object} ok, or the reason the page would refuse it.
    */
-  checkFact({ name, value, page = null } = {}) {
-    if (!this.doc) {
-      return { ok: false, reason: "No document is loaded in this tab, so there is nothing to record a fact about." };
+  checkFact({ name, value, page = null, document = "A" } = {}) {
+    const slot = String(document || "A").toUpperCase() === "B" ? "B" : "A";
+    const doc = this.slot(slot);
+    if (!doc) {
+      return { ok: false, reason: `No document is loaded in slot ${slot}, so there is nothing to record a fact about.` };
     }
     const label = String(name || "").trim();
     const text = String(value || "").trim();
@@ -375,10 +425,10 @@ export class DocumentPage {
     if (text.length < 1 || text.length > 200) {
       return { ok: false, reason: "Give the fact a value between 1 and 200 characters." };
     }
-    if (page !== null && page !== undefined && !this.doc.page(Number(page))) {
-      return { ok: false, reason: `This document has ${this.doc.pageCount} page(s), so there is no page ${page} to point at.` };
+    if (page !== null && page !== undefined && !doc.page(Number(page))) {
+      return { ok: false, reason: `Document ${slot} has ${doc.pageCount} page(s), so there is no page ${page} to point at.` };
     }
-    return { ok: true, name: label, value: text, page: page === null || page === undefined ? null : Number(page) };
+    return { ok: true, name: label, value: text, slot: slot, page: page === null || page === undefined ? null : Number(page) };
   }
 
   /**
@@ -393,7 +443,7 @@ export class DocumentPage {
       return checked;
     }
     const existing = this.facts.findIndex((fact) => fact.name.toLowerCase() === checked.name.toLowerCase());
-    const fact = { name: checked.name, value: checked.value, page: checked.page, confirmed: true };
+    const fact = { name: checked.name, value: checked.value, page: checked.page, slot: checked.slot, confirmed: true };
     if (existing === -1) {
       this.facts.push(fact);
     } else {
@@ -411,18 +461,96 @@ export class DocumentPage {
    *
    * @return {object} What was forgotten.
    */
-  forget() {
-    if (!this.doc) {
-      return { ok: false, reason: "No document is loaded in this tab, so there is nothing to forget." };
+  forget({ document = "A" } = {}) {
+    const slot = String(document || "A").toUpperCase() === "B" ? "B" : "A";
+    const doc = this.slot(slot);
+    if (!doc) {
+      return { ok: false, reason: `No document is loaded in slot ${slot}, so there is nothing to forget.` };
     }
-    const forgotten = { name: this.doc.name, pages: this.doc.pageCount, facts: this.facts.length };
-    this.doc = null;
-    this.candidates = null;
-    this.facts = [];
+    const forgotten = { name: doc.name, pages: doc.pageCount, slot: slot };
+    if (slot === "B") {
+      this.other = null;
+      this.otherCandidates = null;
+      this.otherOcrPages = [];
+    } else {
+      this.doc = null;
+      this.candidates = null;
+      this.facts = this.facts.filter((fact) => fact.slot === "B");
+      this.ocrPages = [];
+    }
     this.version += 1;
     this.status = `Forgot ${forgotten.name}. Its text is gone from this tab.`;
     this.render();
-    return { ok: true, forgotten: forgotten, note: "The document's text and its facts are gone from this tab. To ask about it again, drop the file again." };
+    return { ok: true, forgotten: forgotten, note: "That document's text and its facts are gone from this tab. To ask about it again, drop the file again." };
+  }
+
+  /**
+   * Compare the two documents' candidate facts, field by field, with the page each value
+   * is on. The page does the alignment; the agents explain the differences and cite pages.
+   *
+   * @return {object} The aligned fields, the ones that differ, and what only one document
+   *   states.
+   */
+  compare() {
+    if (!this.doc || !this.other) {
+      return {
+        ok: false,
+        reason: this.doc || this.other
+          ? "Only one document is loaded. Load a second one in the other slot to compare them."
+          : "No documents are loaded in this tab, so there is nothing to compare.",
+      };
+    }
+    const first = this.candidates ? this.candidates.fields : [];
+    const second = this.otherCandidates ? this.otherCandidates.fields : [];
+    const key = (field) => field.name;
+    const names = [];
+    for (const field of [...first, ...second]) {
+      if (!names.includes(key(field))) {
+        names.push(key(field));
+      }
+    }
+    const rows = [];
+    for (const name of names) {
+      const inFirst = first.filter((field) => key(field) === name);
+      const inSecond = second.filter((field) => key(field) === name);
+      const count = Math.max(inFirst.length, inSecond.length);
+      for (let at = 0; at < count; at += 1) {
+        const one = inFirst[at] || null;
+        const two = inSecond[at] || null;
+        rows.push({
+          name: name,
+          a: one ? { value: one.value, page: one.page } : null,
+          b: two ? { value: two.value, page: two.page } : null,
+          differs: !one || !two || DocumentPage.sameValue(one.value, two.value) === false,
+          onlyIn: one && !two ? "A" : two && !one ? "B" : null,
+        });
+      }
+    }
+    return {
+      ok: true,
+      a: { document: this.doc.name, pages: this.doc.pageCount },
+      b: { document: this.other.name, pages: this.other.pageCount },
+      rows: rows,
+      differing: rows.filter((row) => row.differs).length,
+      note: "Each row holds both documents' value and page. Report only the rows that differ or that only one document states, and cite both pages. A value the reader did not find is absent, not equal: say it is not stated in that document.",
+    };
+  }
+
+  /**
+   * Compare two values the way a reader would: case, spacing and thousands separators do
+   * not make a difference.
+   *
+   * @param {string} one A value.
+   * @param {string} two Another value.
+   * @return {boolean} True when they say the same thing.
+   */
+  static sameValue(one, two) {
+    const clean = (value) => String(value || "")
+      .toLowerCase()
+      .replace(/[\s\u00a0]/g, "")
+      .replace(/[,']/g, (match) => (match === "," ? "." : ""))
+      .replace(/\.$/, "");
+    return clean(one) === clean(two);
   }
 
   /**
@@ -505,7 +633,17 @@ export class DocumentPage {
     if (empty) {
       empty.hidden = Boolean(summary);
     }
+    const second = at("second-name");
+    if (second) {
+      const other = this.summary("B");
+      second.textContent = other ? `${other.name} · ${other.pages} page${other.pages === 1 ? "" : "s"}` : "No second document";
+    }
+    const forgetB = at("second-forget");
+    if (forgetB) {
+      forgetB.hidden = !this.other;
+    }
     this.renderFacts();
+    this.renderCompare();
     this.renderPages();
     const status = at("doc-status");
     if (status) {
@@ -550,6 +688,57 @@ export class DocumentPage {
     const none = document.getElementById("facts-empty");
     if (none) {
       none.hidden = rows.length > 0;
+    }
+  }
+
+  /**
+   * Show the fields that differ between the two documents, with both pages.
+   */
+  renderCompare() {
+    const section = document.getElementById("compare");
+    if (!section) {
+      return;
+    }
+    const compared = this.compare();
+    section.hidden = !compared.ok;
+    if (!compared.ok) {
+      return;
+    }
+    const body = document.getElementById("compare-body");
+    const rows = compared.rows.filter((row) => row.differs);
+    body.textContent = "";
+    for (const row of rows) {
+      const tr = document.createElement("tr");
+      tr.className = "diff";
+      const label = document.createElement("th");
+      label.scope = "row";
+      label.textContent = row.name.replace(/_/g, " ");
+      const one = document.createElement("td");
+      one.textContent = row.a ? row.a.value : "not stated";
+      if (row.a) {
+        const page = document.createElement("span");
+        page.className = "page-ref";
+        page.textContent = `p. ${row.a.page}`;
+        one.append(page);
+      }
+      const two = document.createElement("td");
+      two.textContent = row.b ? row.b.value : "not stated";
+      if (row.b) {
+        const page = document.createElement("span");
+        page.className = "page-ref";
+        page.textContent = `p. ${row.b.page}`;
+        two.append(page);
+      }
+      tr.append(label, one, two);
+      body.append(tr);
+    }
+    const count = document.getElementById("compare-count");
+    if (count) {
+      count.textContent = `${rows.length}`;
+    }
+    const empty = document.getElementById("compare-empty");
+    if (empty) {
+      empty.hidden = rows.length > 0;
     }
   }
 
@@ -625,7 +814,27 @@ export class DocumentPage {
       });
     }
     for (const button of document.querySelectorAll("[data-sample]")) {
-      button.addEventListener("click", () => this.loadSample(button.dataset.sample));
+      button.addEventListener("click", () => this.loadSample(button.dataset.sample, "A"));
+    }
+    const inputB = document.getElementById("doc-file-b");
+    if (inputB) {
+      inputB.addEventListener("change", () => {
+        const file = inputB.files && inputB.files[0];
+        if (file) {
+          this.loadFile(file, "B");
+        }
+      });
+    }
+    for (const button of document.querySelectorAll("[data-sample-b]")) {
+      button.addEventListener("click", () => this.loadSample(button.dataset.sampleB, "B"));
+    }
+    const forgetB = document.getElementById("second-forget");
+    if (forgetB) {
+      forgetB.addEventListener("click", () => {
+        if (this.other && globalThis.confirm(`Forget ${this.other.name}? Its text leaves this tab.`)) {
+          this.forget({ document: "B" });
+        }
+      });
     }
     const forget = document.getElementById("doc-forget");
     if (forget) {

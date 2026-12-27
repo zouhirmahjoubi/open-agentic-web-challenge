@@ -26,6 +26,7 @@ class SiteActions {
     actions.register(SiteActions.extractFactsAction());
     actions.register(SiteActions.recordFactAction());
     actions.register(SiteActions.forgetDocumentAction());
+    actions.register(SiteActions.compareAction());
     actions.register(SiteActions.capabilitiesAction());
     actions.register(SiteActions.analyseTextAction());
   }
@@ -91,6 +92,12 @@ class SiteActions {
             maximum: 12,
             description: "Matches at most. Default 6.",
           },
+          document: {
+            type: "string",
+            enum: ["A", "B"],
+            description: "Which document: A for the first, B for the second. Default A.",
+          },
+
         },
       },
       execute: SiteActions.search,
@@ -134,6 +141,12 @@ class SiteActions {
             maximum: 6000,
             description: "Characters to return. Default 3000.",
           },
+          document: {
+            type: "string",
+            enum: ["A", "B"],
+            description: "Which document: A for the first, B for the second. Default A.",
+          },
+
         },
       },
       execute: SiteActions.readPage,
@@ -162,7 +175,13 @@ class SiteActions {
       effect: "read",
       inputSchema: {
         type: "object",
-        properties: {},
+        properties: {
+          document: {
+            type: "string",
+            enum: ["A", "B"],
+            description: "Which document: A for the first, B for the second. Default A.",
+          },
+        },
         additionalProperties: false,
       },
       execute: SiteActions.extractFacts,
@@ -174,8 +193,8 @@ class SiteActions {
    *
    * @return {object} The candidates.
    */
-  static extractFacts() {
-    return App.page.extractFacts();
+  static extractFacts(args) {
+    return App.page.extractFacts(args || {});
   }
 
   /**
@@ -211,6 +230,12 @@ class SiteActions {
             maximum: 120,
             description: "The page it is on, if any.",
           },
+          document: {
+            type: "string",
+            enum: ["A", "B"],
+            description: "Which document: A for the first, B for the second. Default A.",
+          },
+
         },
       },
       execute: SiteActions.recordFact,
@@ -235,11 +260,17 @@ class SiteActions {
   static forgetDocumentAction() {
     return {
       name: "forget_document",
-      description: "Remove the document, its text and its facts from this tab. Nothing can bring them back. The browser asks the visitor to confirm, so never ask in chat. Call it only when they ask to forget or clear the document.",
+      description: "Remove one document, its text and its facts from this tab. Nothing can bring them back. The browser asks the visitor to confirm, so never ask in chat. Call it only when they ask to forget or clear a document.",
       effect: "irreversible",
       inputSchema: {
         type: "object",
-        properties: {},
+        properties: {
+          document: {
+            type: "string",
+            enum: ["A", "B"],
+            description: "Which document: A for the first, B for the second. Default A.",
+          },
+        },
         additionalProperties: false,
       },
       execute: SiteActions.forgetDocument,
@@ -251,8 +282,36 @@ class SiteActions {
    *
    * @return {object} What was forgotten.
    */
-  static forgetDocument() {
-    return App.page.forget();
+  static forgetDocument(args) {
+    return App.page.forget(args || {});
+  }
+
+  /**
+   * Compare the two documents.
+   *
+   * @return {object} The action definition.
+   */
+  static compareAction() {
+    return {
+      name: "compare_documents",
+      description: "Compare the two documents loaded in this tab, field by field: each amount, date, party, identifier, line item and term from both, with both pages, and whether they differ. The page aligns them; you explain the differences and cite both pages. Call it when the visitor asks whether one document matches another, or what changed between two versions. Needs both slots loaded: it says which one is empty.",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: SiteActions.compare,
+    };
+  }
+
+  /**
+   * Return the comparison.
+   *
+   * @return {object} The aligned rows and the differences.
+   */
+  static compare() {
+    return App.page.compare();
   }
 
   /**

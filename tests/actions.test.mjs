@@ -15,9 +15,10 @@ function siteActions() {
 
 const actions = siteActions();
 
-test("the page registers the eight actions the manifest lists", () => {
+test("the page registers the nine actions the manifest lists", () => {
   assert.deepEqual([...actions.keys()].sort(), [
     "analyse_text",
+    "compare_documents",
     "extract_facts",
     "forget_document",
     "get_capabilities",
@@ -38,6 +39,7 @@ test("each action says whether it reads, writes or cannot be undone", () => {
     search_document: "read",
     read_page: "read",
     extract_facts: "read",
+    compare_documents: "read",
     record_fact: "write",
     forget_document: "irreversible",
     get_capabilities: "read",
@@ -131,6 +133,56 @@ test("analyse_text answers a caller with pages and passages, and needs real text
   assert.equal(answer.pages, 2);
   assert.equal(answer.fields.find((field) => field.name === "total").page, 1);
   assert.equal(answer.passages[0].page, 2);
+});
+
+test("comparison needs both slots, and says which one is empty", () => {
+  App.page.forget({ document: "B" });
+  App.page.loadSample("invoice", "A");
+  const one = actions.get("compare_documents").execute({});
+  assert.equal(one.ok, false);
+  assert.match(one.reason, /second one|Only one document/);
+});
+
+test("comparison aligns the two documents field by field, with both pages", () => {
+  App.page.loadSample("invoice", "A");
+  App.page.loadSample("contract", "B");
+  const compared = actions.get("compare_documents").execute({});
+  assert.equal(compared.ok, true);
+  assert.equal(compared.a.pages, 2);
+  assert.equal(compared.b.pages, 3);
+  const totals = compared.rows.filter((row) => row.name === "total");
+  assert.ok(totals.length >= 1);
+  assert.equal(totals[0].a.value, "1 728,00");
+  assert.equal(totals[0].b.value, "24 000,00");
+  assert.equal(totals[0].differs, true);
+  const issued = compared.rows.find((row) => row.name === "issue_date");
+  assert.equal(issued.a.value, "12/01/2027");
+  assert.equal(issued.b.value, "03/02/2027");
+  assert.equal(issued.a.page, 1);
+  assert.equal(issued.b.page, 1);
+});
+
+test("a field only one document states is marked, not treated as equal", () => {
+  App.page.loadSample("invoice", "A");
+  App.page.loadSample("contract", "B");
+  const compared = actions.get("compare_documents").execute({});
+  const onlyOne = compared.rows.filter((row) => row.onlyIn);
+  assert.ok(onlyOne.length >= 1);
+  for (const row of onlyOne) {
+    assert.ok(row.a === null || row.b === null);
+    assert.equal(row.differs, true);
+  }
+});
+
+test("each document is read and searched on its own", () => {
+  App.page.loadSample("invoice", "A");
+  App.page.loadSample("ticket", "B");
+  const fromB = actions.get("search_document").execute({ query: "refund", document: "B" });
+  assert.equal(fromB.slot, "B");
+  assert.equal(fromB.matches[0].page, 2);
+  const factsB = actions.get("extract_facts").execute({ document: "B" });
+  assert.equal(factsB.slot, "B");
+  assert.ok(factsB.fields.some((field) => field.name === "total" && field.value.includes("500")));
 });
 
 test("the capability read publishes the answer contract", () => {

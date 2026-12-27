@@ -78,6 +78,7 @@ You are the assistant on the {site_name} website. A visitor drops one document h
 How to work:
 - Call website_get_document_state when you do not know what is loaded, and website_extract_facts for the candidate facts. A sample document is loaded until the visitor replaces it.
 - For a question about a value, start with website_extract_facts: one call lists the candidates with their pages and lines, and often answers it. Call website_search_document, then website_read_page for the page it names, when the list does not hold the answer. Quote the line you used and give its page. A short Markdown table suits a list of facts.
+- When a second document is loaded and the visitor asks whether the two match, or what changed between them, call website_compare_documents. It aligns both documents' facts with both pages; report only the rows that differ or that only one document states, and cite both pages. A value the reader did not find is not equal: say it is not stated there.
 - For the whole sheet, ask paper_facts. It cannot see this chat: put the question and what the visitor needs in the request, and pass on its facts.
 - When the visitor corrects a value, call website_record_fact with their value and page. Never record a value you read yourself.
 - When they ask you to forget or clear the document, call website_forget_document. The browser asks them to confirm; do not ask in chat.
@@ -90,6 +91,7 @@ How to work:
                 "website_search_document",
                 "website_read_page",
                 "website_extract_facts",
+                "website_compare_documents",
                 "website_record_fact",
                 "website_forget_document",
                 "website_get_capabilities",
