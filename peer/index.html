@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Northwind School desk — a site that calls Paper Agent</title>
+  <link rel="agent-manifest" href="agent-manifest.json">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><span class="brand-name">Paper Agent</span></a>
+    <nav class="topnav"><a href="../">The main site</a><a href="../#for-agents">For agents</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <p class="eyebrow">A second agentic website</p>
+      <h1>Northwind School's desk<br>calls Paper Agent.</h1>
+      <p class="lede">This page is its own agentic website, with its own network and its own key. It holds one document, the school's fee agreement. When a parent asks about a term, its agent asks the Paper Agent network to read that agreement, and passes back the value, the page and the quote.</p>
+      <ul class="hero-points">
+        <li><strong>Two networks, two sites.</strong> This desk's network lists <code>paper_agent</code> as a tool; Paper Agent's network runs here, in this tab, on this visitor's key.</li>
+        <li><strong>One consent card.</strong> Nothing is sent to the other origin until the visitor allows it.</li>
+        <li><strong>No shared database.</strong> The desk sends the agreement's text in the request; Paper Agent keeps no copy.</li>
+      </ul>
+    </section>
+
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-head"><h2>The agreement this desk holds</h2></div>
+        <pre class="code-block" style="white-space:pre-wrap;padding:14px;background:#fbf8f0;border:1px solid #ded7c7;border-radius:10px;font-size:0.8rem" id="agreement"></pre>
+        <p class="hint">Reference NW-FEE-2027-08. The desk's agent reads this with <code>website_get_fee_contract</code> and sends its text to Paper Agent.</p>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <div class="panel-head"><h2 id="assistant-heading">Ask the desk</h2></div>
+        <p class="assistant-lede">The desk answers about the fees itself, and asks Paper Agent when the question is about a term.</p>
+        <p class="assistant-note">Your messages, the agreement's text and the page data go to the LLM provider you choose. When the desk asks Paper Agent, your browser contacts that site after you allow it on a card.</p>
+        <p id="assistant-status" role="status">Connecting the assistant…</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="foot"><p>Northwind School is a made-up school, used to show one agentic website calling another. <a href="../">Back to Paper Agent</a></p></footer>
+  <script type="module">
+    import { FEE_AGREEMENT } from "./fee-agreement.js";
+    const box = document.getElementById("agreement");
+    if (box) { box.textContent = FEE_AGREEMENT; }
+  </script>
+</body>
+</html>

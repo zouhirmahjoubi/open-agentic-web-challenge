@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "school_desk",
+      "front_man": "school_assistant",
+      "aliases": [
+        "school_desk",
+        "school_assistant"
+      ],
+      "url": "school_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
