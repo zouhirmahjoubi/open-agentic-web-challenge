@@ -113,6 +113,14 @@ The spec's own toolchain, used rather than approximated:
   rather than hidden.
 - A second agentic website really calls the first one: consent card, then the peer's network
   running on the caller's key, then an answer with a page and a quote.
+- Citations you can check without a click: numbered pills under each answer, each one jumping
+  to its page and highlighting the quote, and showing the quote with the two lines around it
+  on hover. No citation reaches the page unless the document holds the words.
+- A French or Arabic page is read with the right model, not the English one: the site says
+  "Read as French." and extracts the French facts. A tilted page is straightened first, and
+  says so.
+- Three published networks, not one: `paper_agent`, `paper_agent_invoice` and
+  `paper_agent_contract`, so a caller can ask for the invoice reader by name.
 - Pass/fail conformance with zero warnings, using the judges' own script, on the public URL.
 
 ## What we learned
@@ -126,8 +134,8 @@ The spec's own toolchain, used rather than approximated:
 
 ## What's next
 
-- **OCR language packs.** The shipped model is English; `fra` and `ara` are one 2 MB file and
-  one line each. French and Arabic documents are the next real gap.
+- **More OCR languages.** English, French and Arabic ship today (three models in
+  `lib/tesseract/`); Spanish, German and Portuguese are one pack each.
 - **Clause-level comparison.** The diff is field-level today; a clause that was reworded
   without changing a field is found by the agents' search, not by the diff. Aligning
   paragraphs, not only fields, is the next step.
@@ -138,8 +146,11 @@ The spec's own toolchain, used rather than approximated:
 
 ## What is honest about the limits
 
-- **OCR is English-only** and reads printed text: handwriting, decorative or very small
-  type, ruled tables and faint photocopies fail. Each OCR page shows its confidence.
+- **OCR reads three languages** (English, French, Arabic) and printed text: handwriting,
+  decorative or very small type, ruled tables and faint photocopies fail. Each OCR page shows
+  its confidence, and a page whose language is unclear is read as English rather than
+  guessed at. The French fixture reads at 88% and extracts the right total; that is a clean
+  synthetic page, not a phone photo.
 - **Comparison is field-level.** It aligns what the reader extracted, with both pages; a
   reworded clause is found by the agents' search, not by the diff.
 - **Free tiers are metered.** On Groq's free tier a long conversation can pause with the
@@ -195,6 +206,10 @@ files are in this agent's downloads folder; nothing has been uploaded to Devpost
    OCR (confidence 94%)") when cropping, or mention the 94% in the caption.
 
 3. **`cloud-browser-20261227-012422.png` — document against document.**
+4. **`docs/screenshots/citation-pills.png` — the pills under an answer, and
+   `docs/screenshots/citation-hover.png` — the quote with the lines around it on hover.**
+   These two are the clearest picture of what the product is for: a claim you can check in
+   one gesture. They are in the repo so they survive a wiped downloads folder.
    Why: it shows the comparison table with both documents' values and both page numbers —
    `TOTAL 1 728,00 p. 1` against `24 000,00 p. 2`, `ISSUE DATE 12/01/2027 p. 1` against
    `03/02/2027 p. 1`, and `not stated` where one document has no such field. That is the
