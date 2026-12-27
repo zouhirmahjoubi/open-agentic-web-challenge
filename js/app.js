@@ -6,6 +6,7 @@
 // uploaded, and closing the tab discards it.
 import { DocIndex, MAX_CHARS, MAX_PAGES } from "./doc-core.js";
 import { OcrReader } from "./ocr.js";
+import { HiddenTextFinder } from "./hidden-text.js";
 import { DocFacts } from "./doc-facts.js";
 import { SAMPLES, sampleById } from "./samples.js";
 
@@ -17,6 +18,7 @@ export const PAGE_FACTS = {
   reads: "PDF files, plain text files (.txt, .md) and images (.png, .jpg, .webp). A PDF's own text layer is read page by page; a page with no text layer, such as a scan, is read with OCR in this browser.",
   limits: `Up to ${MAX_PAGES} pages and ${MAX_CHARS} characters per document. One document at a time.`,
   privacy: "The file is read in this tab and is never uploaded. The site stores nothing and has no server that could store it.",
+  hiddenText: "Text that a PDF carries but does not draw is found and reported: drawn off the page, set too small to read, or placed where the rendered page has no ink. It is a screen, not a proof: text hidden inside an image, or through a font that maps to nothing, is not caught.",
   ocr: "Scanned pages are read with OCR, on this computer: printed text in a common font at a readable size, usually above 95% of words. Handwriting, decorative fonts, very small print, ruled tables and faint scans come out wrong or empty, and a page that reads badly says so with its confidence.",
   cannot: [
     "read handwriting, or a scan too faint or too small to read",
@@ -48,6 +50,7 @@ export class DocumentPage {
     this.version = 0;
     this.ocrPages = [];
     this.citations = [];
+    this.hiddenText = [];
     this.status = "";
     this.busy = false;
   }
@@ -91,13 +94,16 @@ export class DocumentPage {
     try {
       let index;
       const ocrPages = [];
+      let hiddenText = [];
       if (lower.endsWith(".pdf") || file.type === "application/pdf") {
-        const pages = await DocumentPage.readPdf(file, (progress) => {
+        const read = await DocumentPage.readPdf(file, (progress) => {
           this.status = progress.step === "ocr"
             ? `Reading page ${progress.page} of ${progress.pages} with OCR (a scanned page has no text layer)…`
             : `Reading page ${progress.page} of ${progress.pages}…`;
           this.render();
         });
+        const pages = read.pages;
+        hiddenText = read.hidden;
         for (const [at, page] of pages.entries()) {
           if (page.ocr) {
             ocrPages.push({ page: at + 1, confidence: page.confidence });
@@ -130,6 +136,7 @@ export class DocumentPage {
       this.setDocument(index, slot);
       if (slot !== "B") {
         this.ocrPages = ocrPages;
+        this.hiddenText = hiddenText;
       }
       this.status = `Loaded ${name}: ${index.pageCount} page${index.pageCount === 1 ? "" : "s"}, ${index.chars.toLocaleString("en")} characters.`
         + (ocrPages.length ? ` ${ocrPages.length} page${ocrPages.length === 1 ? "" : "s"} read with OCR (confidence ${Math.round(ocrPages.reduce((total, one) => total + one.confidence, 0) / ocrPages.length)}%).` : "");
@@ -159,10 +166,16 @@ export class DocumentPage {
     const data = new Uint8Array(await file.arrayBuffer());
     const pdf = await reader.getDocument({ data, isEvalSupported: false, useSystemFonts: true }).promise;
     const pages = [];
+    const hidden = [];
     const count = Math.min(pdf.numPages, MAX_PAGES);
     for (let number = 1; number <= count; number += 1) {
       const page = await pdf.getPage(number);
       const content = await page.getTextContent();
+      try {
+        hidden.push(...await DocumentPage.findHiddenText(page, content.items, number));
+      } catch (error) {
+        console.warn("Could not check page " + number + " for hidden text", error);
+      }
       let text = "";
       for (const item of content.items) {
         if (typeof item.str !== "string") {
@@ -185,7 +198,58 @@ export class DocumentPage {
       pages.push({ text: text, ocr: false, confidence: null });
       page.cleanup();
     }
-    return pages;
+    return { pages, hidden };
+  }
+
+  /**
+   * Find text on a page that a reader cannot see, by geometry and by pixels.
+   *
+   * @param {object} page A page from pdf.js.
+   * @param {object[]} items The page's text items.
+   * @param {number} number The page number.
+   * @return {Promise<object[]>} The hidden pieces found.
+   */
+  static async findHiddenText(page, items, number) {
+    const readable = items.filter((item) => String(item.str || "").trim().length >= 4);
+    if (!readable.length) {
+      return [];
+    }
+    const viewport = page.getViewport({ scale: 1 });
+    const size = { width: viewport.width, height: viewport.height };
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    await page.render({ canvasContext: context, viewport: viewport }).promise;
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const sampler = (x, y, width, height) => {
+      const left = Math.max(0, Math.floor(x));
+      const right = Math.min(canvas.width, Math.ceil(x + width));
+      const top = Math.max(0, Math.floor(canvas.height - (y + height)));
+      const bottom = Math.min(canvas.height, Math.ceil(canvas.height - y));
+      if (right <= left || bottom <= top) {
+        return { ink: 0 };
+      }
+      let low = 255;
+      let high = 0;
+      for (let row = top; row < bottom; row += 1) {
+        for (let column = left; column < right; column += 1) {
+          const at = (row * canvas.width + column) * 4;
+          const luminance = (pixels[at] * 299 + pixels[at + 1] * 587 + pixels[at + 2] * 114) / 1000;
+          if (luminance < low) {
+            low = luminance;
+          }
+          if (luminance > high) {
+            high = luminance;
+          }
+        }
+      }
+      return { ink: high - low };
+    };
+    const found = HiddenTextFinder.page(items, size, number, sampler);
+    canvas.width = 0;
+    canvas.height = 0;
+    return found;
   }
 
   /**
@@ -249,6 +313,7 @@ export class DocumentPage {
     this.doc = index;
     this.facts = [];
     this.citations = [];
+    this.hiddenText = [];
     this.ocrPages = [];
     this.candidates = DocFacts.find(index);
     this.version += 1;
@@ -308,6 +373,11 @@ export class DocumentPage {
       secondDocument: this.summary("B"),
       confirmedFacts: this.facts.map((fact) => ({ ...fact })),
       citations: this.citations.map((one) => ({ ...one })),
+      hiddenText: {
+        count: this.hiddenText.length,
+        pages: [...new Set(this.hiddenText.map((one) => one.page))],
+        described: HiddenTextFinder.describe(this.hiddenText),
+      },
       candidates: this.candidates ? this.candidates.fields.length : 0,
       pageFacts: PAGE_FACTS,
       version: this.version,
@@ -767,6 +837,7 @@ export class DocumentPage {
       forgetB.hidden = !this.other;
     }
     this.renderFacts();
+    this.renderHiddenText();
     this.renderCitations();
     this.renderPageView();
     this.renderCompare();
@@ -814,6 +885,28 @@ export class DocumentPage {
     const none = document.getElementById("facts-empty");
     if (none) {
       none.hidden = rows.length > 0;
+    }
+  }
+
+  /**
+   * Warn when the document carries text that a reader cannot see.
+   */
+  renderHiddenText() {
+    const section = document.getElementById("hidden-warning");
+    if (!section) {
+      return;
+    }
+    section.hidden = this.hiddenText.length === 0;
+    if (!this.hiddenText.length) {
+      return;
+    }
+    const count = document.getElementById("hidden-count");
+    if (count) {
+      count.textContent = String(this.hiddenText.length);
+    }
+    const text = document.getElementById("hidden-text");
+    if (text) {
+      text.textContent = HiddenTextFinder.describe(this.hiddenText);
     }
   }
 
